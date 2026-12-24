@@ -2,6 +2,7 @@
 import { h, fill, $, fmtT, fmtTC, fmtP, equation, nucEq, spectrum, num, spName } from './dom.js';
 import { TPMap } from './tpmap.js';
 import { OVERLAYS } from './overlays.js';
+import { keyName } from '../game/settings.js';
 import { EL, MOL, MOLECULES, MAIN_A, Z_OF, formula, isoText, nuclide, isMetal, chargeText, HC } from '../core/data.js';
 import { valences, ROMAN, boxes, oxidation, configText, usedValence, freeValence } from '../core/valence.js';
 import { bondEnergy, bondLength, ionicity, bondKind } from '../core/bonds.js';
@@ -23,37 +24,37 @@ const TIMES = [[1, '1 с'], [3600, '1 час'], [86400, '1 сутки'], [315569
 
 export class UI {
   constructor(g) {
-    this.g = g; this.dirty = false; this.t = 0; this.overlay = null; this.tab = 'atoms'; this.rtab = 'in'; this.map = new TPMap(g); this.queue = []; this.hoverRx = null; this.cloudT = 0;
+    this.g = g; this.dirty = false; this.t = 0; this.overlay = null; this.stack = []; this.tab = 'atoms'; this.rtab = 'in'; this.map = new TPMap(g); this.queue = []; this.hoverRx = null; this.cloudT = 0;
     this.root = $('#ui'); this.build();
   }
   build() {
-    const g = this.g, b = (t, k, f) => h('button.top', { onclick: f }, t, h('kbd', k));
+    const g = this.g, b = (t, a, f) => { const k = h('kbd'); this.kb.push([k, a]); return h('button.top', { onclick: f }, t, k); }; this.kb = [];
     this.root.append(
       this.eReg = h('div.reg'), this.eMis = h('div.mis'),
-      this.eTop = h('nav.topbar', b('Перелёт', 'M', () => this.open('map')), b('Элементы', 'T', () => this.open('table')), b('Вещества и реакции', 'R', () => this.open('atlas')), b('Справка', 'H', () => this.open('help'))),
+      this.eTop = h('nav.topbar', b('Перелёт', 'map', () => this.open('map')), b('Элементы', 'table', () => this.open('table')), b('Вещества и реакции', 'atlas', () => this.open('atlas')), b('Справка', 'help', () => this.open('help')), h('button.top', { onclick: () => this.open('pause') }, 'Пауза', h('kbd', 'Esc'))),
       this.eCross = h('div.cross', h('i')), this.eTgt = h('div.tgt'), this.ePick = h('div.picks'),
-      this.eOpen = h('button.openlab', { onclick: () => g.toggleLab() }, 'Открыть камеру', h('kbd', 'E')),
+      this.eOpen = h('button.openlab', { onclick: () => g.toggleLab() }, 'Открыть камеру', this.eOpenK = h('kbd')), this.eFps = h('div.fps', { hidden: true }), this.eAch = h('div.achs'),
       this.eLeft = h('section.panel.left', { 'aria-label': 'Хранилище' }, this.cSpec = h('canvas.strip', { width: 500, height: 6 }), this.eStoreTabs = h('div.tabs'), this.eStore = h('div.store'), this.eIns = h('div.ins')),
       this.eRight = h('section.panel.right', { 'aria-label': 'Условия' }, this.eCond = h('div.cond'), this.eRtabs = h('div.tabs'), this.eList = h('div.list')),
       this.eDock = h('div.dock', this.eOpt = h('div.opt'), this.eTools = h('div.tools')), this.eToast = h('div.toasts', { 'aria-live': 'polite' }), this.eLog = h('div.nlog'),
       this.eJoy = h('div.joy', h('b')), this.eModal = h('div.modal', { hidden: true }));
     this.buildCond(); this.buildJoy();
-    this.eModal.addEventListener('pointerdown', e => { if (e.target === this.eModal && g.mode !== 'menu') this.close(); });
+    this.eModal.addEventListener('pointerdown', e => { if (e.target === this.eModal && this.overlay !== 'menu') this.close(); });
   }
   buildCond() {
     const c = this.g.chamber, m = this.map, field = (k, f) => { const i = h('input', { type: 'text', inputmode: 'decimal', 'aria-label': k === 'T' ? 'Температура, К' : 'Давление, атм' }); i.addEventListener('change', () => { const v = parseFloat(i.value.replace(',', '.').replace(/\s/g, '')); if (v > 0) c[k + 'set'] = v; i.blur(); }); i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); e.stopPropagation(); }); return i; };
     this.iT = field('T'); this.iP = field('P'); this.oT = h('b'); this.oP = h('b');
-    const hold = (label, k) => { const b = h('button', label); const on = () => this.g.keys.add(k), off = () => this.g.keys.delete(k); b.addEventListener('pointerdown', on); for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, off); return b; };
+    const hold = (label, k) => { const b = h('button', label); const on = () => this.g.hold.add(k), off = () => this.g.hold.delete(k); b.addEventListener('pointerdown', on); for (const n of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(n, off); return b; };
     this.eMode = h('div.seg'); this.eView = h('div.seg.small'); this.eTime = h('label.time');
-    this.eCond.append(this.eMode, this.condBody = h('div.cbody', this.eView, m.cv, h('div.ro', h('div', h('span', 'Температура, К'), this.iT, this.oT), h('div', h('span', 'Давление, атм'), this.iP, this.oP)), h('div.four', hold('Нагреть', 'KeyW'), hold('Остудить', 'KeyS'), hold('Сжать', 'KeyD'), hold('Разжать', 'KeyA'))), this.eTime);
+    this.eCond.append(this.eMode, this.condBody = h('div.cbody', this.eView, m.cv, h('div.ro', h('div', h('span', 'Температура, К'), this.iT, this.oT), h('div', h('span', 'Давление, атм'), this.iP, this.oP)), h('div.four', hold('Нагреть', 'forward'), hold('Остудить', 'back'), hold('Сжать', 'right'), hold('Разжать', 'left'))), this.eTime);
   }
   buildJoy() { const j = this.eJoy, k = j.firstChild; let id = null; const mv = e => { const r = j.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1, l = Math.max(1, Math.hypot(x, y)); this.g.joy = [x / l, y / l]; k.style.transform = `translate(${x / l * 34}px,${y / l * 34}px)`; }; j.addEventListener('pointerdown', e => { id = e.pointerId; j.setPointerCapture(id); mv(e); }); j.addEventListener('pointermove', e => { if (e.pointerId === id) mv(e); }); for (const n of ['pointerup', 'pointercancel']) j.addEventListener(n, () => { id = null; this.g.joy = null; k.style.transform = ''; }); }
 
   // ------------------------------------------------------------------ обновление
-  enter() { this.close(); this.root.hidden = false; document.body.classList.add('playing'); }
-  refresh(full) { const S = this.g.store.s; this.root.classList.toggle('lab', this.g.mode === 'lab'); this.root.classList.toggle('sandbox', S.sandbox); if (full) { this.mission(); this.region(); this.cond(); } this.tools(); this.store(); this.inspect(); this.list(); this.modes(); }
+  enter() { this.close(true); this.root.hidden = false; document.body.classList.add('playing'); }
+  refresh(full) { const S = this.g.store.s; this.root.classList.toggle('lab', this.g.mode === 'lab'); this.root.classList.toggle('forge', this.g.mode === 'forge'); for (const [k, a] of [...this.kb, [this.eOpenK, 'lab']]) k.textContent = keyName(this.g.pf.key(a)); this.root.classList.toggle('sandbox', S.sandbox); if (full) { this.mission(); this.region(); this.cond(); } this.tools(); this.store(); this.inspect(); this.list(); this.modes(); }
   tick(dt) {
-    this.t += dt; const g = this.g; if (g.mode === 'menu') return;
+    this.t += dt; const g = this.g; this.eFps.hidden = !g.pf.p.gfx.fps; if (g.pf.p.gfx.fps && (this.ft = (this.ft || 0) - dt) < 0) { this.ft = .5; this.eFps.textContent = Math.round(g.fps || 60) + ' к/с'; } if (g.mode === 'menu') return; if (g.mode === 'forge') { if (!this.overlay) g.forge.ui.tick(dt); this.dirty = false; return; }
     if (g.mode === 'lab' && !this.overlay) {
       this.dt = (this.dt || 0) - dt; if (this.dt < 0) { this.dt = .1; this.readouts(); this.map.draw(null, this.hoverRx); }
       this.lt = (this.lt || 0) - dt; if (this.lt < 0) { this.lt = .45; this.list(); }
@@ -62,11 +63,11 @@ export class UI {
     }
     if (this.dirty) { this.dirty = false; this.store(); if (g.mode === 'lab') { this.list(); this.inspect(); } }
   }
-  region() { const r = this.g.reg; if (!r) return; fill(this.eReg, h('strong', r.n), h('span', r.kind), h('span.cnd', `${fmtT(r.T)}, ${r.dens}`)); }
+  region() { const r = this.g.reg; if (!r) return; fill(this.eReg, h('strong', r.n), h('span', r.kind), h('span.cnd', r.dens && `${fmtT(r.T)}, ${r.dens}`)); }
   mission() {
     const S = this.g.store.s; if (S.sandbox) { fill(this.eMis); return; } const m = MISSIONS[S.mission]; if (!m) { fill(this.eMis, h('h3', 'Все задания пройдены')); return; }
-    const hint = this.hintFor === S.mission;
-    fill(this.eMis, h('small', `${m.ch}, задание ${S.mission + 1} из ${MISSIONS.length}`), h('h3', m.n), h('p', m.t), h('ul', m.goals.map(q => { const [a, n] = q.f(S); return h('li' + (a >= n ? '.ok' : ''), h('i'), q.n, n > 1 && h('b', ` ${a}/${n}`)); })), h('div.row', h('button.link', { onclick: () => { this.hintFor = hint ? null : S.mission; this.mission(); } }, hint ? 'Скрыть подсказку' : 'Подсказка'), h('span.rew', 'Откроет: ' + m.reward)), hint && h('p.hint', m.hint));
+    const hint = this.hintFor === S.mission, hints = this.g.pf.p.play.hints;
+    fill(this.eMis, h('small', `${m.ch}, задание ${S.mission + 1} из ${MISSIONS.length}`), h('h3', m.n), h('p', m.t), h('ul', m.goals.map(q => { const [a, n] = q.f(S, this.g.pf.p); return h('li' + (a >= n ? '.ok' : ''), h('i'), q.n, n > 1 && h('b', ` ${a}/${n}`)); })), h('div.row', !!hints && h('button.link', { onclick: () => { this.hintFor = hint ? null : S.mission; this.mission(); } }, hint ? 'Скрыть подсказку' : 'Подсказка'), h('span.rew', 'Откроет: ' + m.reward)), hint && h('p.hint', m.hint));
   }
   missionDone(m) { this.toast([h('strong', `Задание выполнено: ${m.n}`), h('span', 'Открыто: ' + m.reward)], 'win', 6500); }
   cond() { const u = this.g.store.s.unlock; this.condBody.hidden = !u.cond; if (!u.cond) fill(this.eMode, h('p.lock', 'Нагрев и давление откроются после сборки воды.')); if (u.cond < 2) this.map.view = 'chem'; this.eView.hidden = u.cond < 2; fill(this.eView, ...[['chem', 'Химия'], ['star', 'Звёзды']].map(([k, n]) => h('button' + (this.map.view === k ? '.on' : ''), { onclick: () => { this.map.view = k; this.map.key = ''; this.cond(); this.list(); } }, n)));
@@ -138,12 +139,12 @@ export class UI {
       h('div.val', h('span', 'Валентность'), v.map((x, i) => h('button' + (Math.min(a.vi, v.length - 1) === i ? '.on' : ''), { disabled: x < used && i !== a.vi, title: x < used ? 'Меньше, чем уже занято связями' : i ? 'Возбуждённое состояние' : 'Основное состояние', onclick: () => { if (g.chamber.setValence(a, i)) g.sound.tone(500 + x * 60, .15, .08, 'triangle'); this.inspect(); } }, ROMAN[x] || x))),
       h('dl', h('dt', 'Степень окисления'), h('dd', ox > 0 ? '+' + ox : ox < 0 ? '−' + -ox : '0'), h('dt', 'Свободных связей'), h('dd', a.strip ? 'плазма' : a.free), h('dt', 'Ионизация'), h('dd', e.ie[a.q + a.strip] ? num(e.ie[a.q + a.strip]) + ' эВ' : 'нет данных'), h('dt', 'Ядро'), h('dd', `${a.z} p, ${a.a - a.z} n, ${n?.t ? 'T½ ' + halfLifeText(n.t) : 'стабильно'}`), u.neutron ? [h('dt', 'Связь нуклона'), h('dd', num(binding(a.z, a.a), 3) + ' МэВ')] : null, h('dt', 'Происхождение'), h('dd', ORIGIN_RU[e.o][0])),
       !m.atom && h('p.mol', h('b', m.f), ' ', m.name + (m.t ? '. ' + m.t.t : m.free ? `: свободных связей ${m.free}` : '')),
-      h('div.row', u.laser && h('button', { title: 'Отдать электрон лазеру: выставляет подходящую длину волны', onclick: () => { const I = a.q < 0 ? Math.max(.1, e.ea) : e.ie[a.q]; if (!I) return; g.nm = Math.max(1, Math.floor(HC / I)); g.laserAtom(a); this.tools(); } }, 'Отнять e⁻'), u.laser && h('button', { onclick: () => g.electron(a) }, 'Добавить e⁻'), h('button', { onclick: () => g.collectMol(m) }, metal || m.atom ? 'Забрать' : 'Забрать молекулу')));
+      h('div.row', !!u.laser && h('button', { title: 'Отдать электрон лазеру: выставляет подходящую длину волны', onclick: () => { const I = a.q < 0 ? Math.max(.1, e.ea) : e.ie[a.q]; if (!I) return; g.nm = Math.max(1, Math.floor(HC / I)); g.laserAtom(a); this.tools(); } }, 'Отнять e⁻'), !!u.laser && h('button', { onclick: () => g.electron(a) }, 'Добавить e⁻'), h('button', { onclick: () => g.collectMol(m) }, metal || m.atom ? 'Забрать' : 'Забрать молекулу')));
   }
   previewTip() {
     const p = this.g.preview; if (!p) { this.eTgt.classList.remove('lab'); if (this.g.mode === 'lab') fill(this.eTgt); return; } const i = p.info, s = [EL[p.a.z].s, EL[p.b.z].s];
     const t = i.ok ? { pair: () => `${s.join(['', '−', '=', '≡'][i.order])}, ${i.E} кДж/моль, ${bondKind(p.a.z, p.b.z)}`, raise: () => `кратность связи станет ${i.order}`, ion: () => 'ионы обменяются электроном', proton: () => 'протон сядет на неподелённую пару', dative: () => 'донорно-акцепторная связь', lewis: () => 'пара электронов займёт пустую орбиталь', add: () => `присоединение: π-связь раскроется${i.E < i.cost ? `, пинцет затратит ${Math.round(i.cost - i.E)} кДж/моль` : ''}` }[i.kind]() : i.why;
-    this.eTgt.className = 'tgt lab' + (i.ok ? ' ok' : ' no'); fill(this.eTgt, t); this.eTgt.style.left = this.g.ptr.x + 'px'; this.eTgt.style.top = this.g.ptr.y + 'px';
+    this.eTgt.className = 'tgt lab' + (i.ok ? ' ok' : ' no'); fill(this.eTgt, t); const z = this.g.pf.p.gfx.ui; this.eTgt.style.left = this.g.ptr.x / z + 'px'; this.eTgt.style.top = this.g.ptr.y / z + 'px';
   }
 
   // ------------------------------------------------------------------ инструменты
@@ -173,6 +174,12 @@ export class UI {
   log(t, sub) { const e = h('div', h('b', t), sub && h('span', sub)); this.eLog.append(e); while (this.eLog.children.length > 5) this.eLog.firstChild.remove(); setTimeout(() => e.remove(), 9000); }
 
   // ------------------------------------------------------------------ окна
-  open(name) { const g = this.g; this.root.hidden = false; if (g.locked) document.exitPointerLock(); g.release(false); g.keys.clear(); this.overlay = name; this.overlayKey = { table: 'KeyT', map: 'KeyM', atlas: 'KeyR', help: 'KeyH' }[name]; this.eModal.className = 'modal m-' + name; fill(this.eModal, OVERLAYS[name](this)); this.eModal.hidden = false; this.eModal.querySelector('button,input')?.focus({ preventScroll: true }); if (name !== 'menu') g.sound.ui(); }
-  close() { this.overlay = null; this.eModal.hidden = true; fill(this.eModal); this.lkey = ''; }
+  // Окна складываются стопкой: из настроек возвращаемся в паузу, из паузы — в игру.
+  open(name) {
+    const g = this.g; this.root.hidden = false; if (g.locked) { g.expectUnlock = true; document.exitPointerLock(); } g.release(false); g.keys.clear(); g.hold.clear(); if (this.overlay && this.overlay !== name) this.stack.push(this.overlay); this.show(name); if (name !== 'menu') g.sound.ui();
+  }
+  show(name) { this.overlay = name; this.overlayKey = ['table', 'map', 'atlas', 'help'].includes(name) ? name : null; this.eModal.className = 'modal m-' + name; fill(this.eModal, OVERLAYS[name](this)); this.eModal.hidden = false; (this.eModal.querySelector('.pri') || this.eModal.querySelector('button,input'))?.focus({ preventScroll: true }); }
+  redraw() { if (this.overlay) { const y = this.eModal.querySelector('.scroll')?.scrollTop; this.show(this.overlay); const e = this.eModal.querySelector('.scroll'); if (e && y) e.scrollTop = y; } }
+  close(all) { const p = all ? null : this.stack.pop(); if (all) this.stack = []; if (p) { this.show(p); return; } if (this.g.mode === 'menu' && !all) { this.show('menu'); return; } this.overlay = null; this.eModal.hidden = true; fill(this.eModal); this.lkey = ''; this.g.pf.save(); if (document.activeElement !== document.body) document.activeElement?.blur?.(); }
+  achieved(a) { const e = h('div', h('small', 'Достижение'), h('strong', a.n), h('span', a.t)); this.eAch.append(e); this.g.sound.win(); setTimeout(() => e.classList.add('out'), 5200); setTimeout(() => e.remove(), 5700); }
 }

@@ -2,17 +2,24 @@
 import { MOL, MAIN_A, EL, nuclide } from '../core/data.js';
 import { valences } from '../core/valence.js';
 
-const KEY = 'nucleosynthesis-save-1';
+const KEY = n => 'nucleosynthesis-save-' + n;
+export const SLOTS = [1, 2, 3];
 export const fresh = (sandbox = false) => ({
-  v: 1, sandbox, region: 'orion', atoms: {}, mols: {}, seenEl: {}, seenMol: {}, seenRx: {}, seenNuc: {}, phases: {}, flags: {}, mission: 0,
+  v: 2, sandbox, saved: 0, time: 0, region: 'orion', atoms: {}, mols: {}, seenEl: {}, seenMol: {}, seenRx: {}, seenNuc: {}, phases: {}, flags: {}, mission: 0,
   unlock: sandbox ? { lab: 1, cond: 3, spark: 1, laser: 1, neutron: 1, accel: 1, time: 1, regions: ['orion', 'cloud', 'disk', 'planetary', 'snr', 'kilonova'] } : { lab: 0, cond: 0, spark: 0, laser: 0, neutron: 0, accel: 0, time: 0, regions: ['orion'] },
-  stats: { got: 0, bonds: 0, reactions: 0, fusions: 0, decays: 0, MeV: 0 }, set: { sound: 1, quality: 'auto' },
+  stats: { got: 0, bonds: 0, reactions: 0, fusions: 0, decays: 0, MeV: 0 },
 });
 export class Store {
-  constructor() { this.s = fresh(); this.dirty = false; }
-  load() { try { const t = localStorage.getItem(KEY); if (!t) return null; const s = JSON.parse(t); const f = fresh(s.sandbox); return { ...f, ...s, unlock: { ...f.unlock, ...s.unlock }, stats: { ...f.stats, ...s.stats }, set: { ...f.set, ...s.set } }; } catch { return null; } }
-  save() { try { localStorage.setItem(KEY, JSON.stringify(this.s)); } catch { /* хранилище недоступно: играем без сохранения */ } this.dirty = false; }
-  reset(sandbox) { const set = this.s.set; this.s = fresh(sandbox); this.s.set = set; this.save(); }
+  constructor(slot = 1) { this.s = fresh(); this.dirty = false; this.slot = slot; }
+  load(slot = this.slot) { try { return this.parse(localStorage.getItem(KEY(slot))); } catch { return null; } }
+  parse(t) {
+    if (!t) return null; const s = JSON.parse(t), f = fresh(s.sandbox); if (!s.atoms || !s.stats || !s.unlock) return null;
+    if (s.v === 1 && s.mission >= 15) s.mission++;           // во второй версии после железного предела появилось задание о кузнице
+    return { ...f, ...s, v: 2, unlock: { ...f.unlock, ...s.unlock }, stats: { ...f.stats, ...s.stats } };
+  }
+  save() { if (this.ghost) return; this.s.saved = Date.now(); try { localStorage.setItem(KEY(this.slot), JSON.stringify(this.s)); } catch { /* хранилище недоступно: играем без сохранения */ } this.dirty = false; }
+  erase(slot) { try { localStorage.removeItem(KEY(slot)); } catch { /* пусто */ } }
+  reset(sandbox) { this.s = fresh(sandbox); this.save(); }
   addAtom(z, a = MAIN_A[z], n = 1) { const k = z + '-' + a; this.s.atoms[k] = (this.s.atoms[k] || 0) + n; this.dirty = true; }
   addMol(id, n = 1) { this.s.mols[id] = (this.s.mols[id] || 0) + n; this.dirty = true; }
   takeAtom(z, a) {

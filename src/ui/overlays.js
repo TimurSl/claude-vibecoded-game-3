@@ -8,6 +8,12 @@ import { REGIONS } from '../world/regions.js';
 import { ORIGIN_RU, CAPTURE, BEAM, CHAIN } from '../game/recipes.js';
 import { drawCloud, SHELL_COLOR } from '../render/orbitals.js';
 import { cssColor } from '../render/batch.js';
+import { SLOTS } from '../game/state.js';
+import { ACTIONS, PRESETS, keyName, DESKTOP, defaults } from '../game/settings.js';
+import { ACH } from '../game/achievements.js';
+import { GOALS } from '../forge/forge.js';
+import { MISSIONS } from '../game/missions.js';
+import forgePic from '../assets/forge.webp';
 
 import orion from '../assets/orion.webp'; import cloud from '../assets/cloud.webp'; import disk from '../assets/disk.webp';
 import planetary from '../assets/planetary.webp'; import snr from '../assets/snr.webp'; import kilonova from '../assets/kilonova.webp';
@@ -63,38 +69,62 @@ function atlas(ui) {
 
 function map(ui) {
   const g = ui.g, S = g.store.s;
-  return h('div.sheet', head(ui, 'Перелёт'), h('div.regs', REGIONS.map(r => {
-    const open = S.unlock.regions.includes(r.id), cur = r.id === S.region, top = Object.entries(r.mix).sort((a, b) => b[1] - a[1]).slice(0, 12);
-    return h('article' + (cur ? '.cur' : '') + (open ? '' : '.locked'), h('img.pic', { src: PIC[r.id], alt: r.n }), h('div', h('h3', r.n), h('p.dim', `${r.kind}, ${r.dist}`), open ? h('p', r.t) : h('p', 'Координаты откроются по ходу заданий.'), open && h('p.mixl', 'Здесь есть: ', top.map(([k]) => MOL[k] ? formula(k) : k).join(', ')), open && !cur && h('button.flyto', { onclick: () => { ui.close(); if (g.mode === 'lab') g.toggleLab(); g.region(r.id); ui.dirty = true; } }, 'Лететь сюда'), cur && h('p.dim', 'Вы здесь')));
+  const fo = S.sandbox || S.mission >= 13 || g.mode === 'forge' || !!Object.keys(g.pf.p.forge).length, inF = g.mode === 'forge';
+  return h('div.sheet', head(ui, 'Перелёт'), h('div.regs.scroll', h('article' + (inF ? '.cur' : '') + (fo ? '' : '.locked'), h('img.pic', { src: forgePic, alt: 'Звёздная кузница' }), h('div', h('h3', 'Звёздная кузница'), h('p.dim', `большой уровень, решено задач ${Object.keys(g.pf.p.forge).length} из ${GOALS.length}`), h('p', fo ? 'Целая галактика под рукой. Меняйте гравитацию и термоядерные реакции, собирайте облака газа, растите звёзды до сверхновых и чёрных дыр. Собранные там атомы попадают в хранилище.' : 'Откроется после задания «Почему светит Солнце». Из главного меню туда можно войти сразу.'), fo && !inF && h('button.flyto', { onclick: () => { ui.close(true); g.travel('forge'); } }, 'Лететь сюда'), inF && h('p.dim', 'Вы здесь'))), REGIONS.map(r => {
+    const open = S.unlock.regions.includes(r.id), cur = r.id === S.region && !inF, top = Object.entries(r.mix).sort((a, b) => b[1] - a[1]).slice(0, 12);
+    return h('article' + (cur ? '.cur' : '') + (open ? '' : '.locked'), h('img.pic', { src: PIC[r.id], alt: r.n }), h('div', h('h3', r.n), h('p.dim', `${r.kind}, ${r.dist}`), open ? h('p', r.t) : h('p', 'Координаты откроются по ходу заданий.'), open && h('p.mixl', 'Здесь есть: ', top.map(([k]) => MOL[k] ? formula(k) : k).join(', ')), open && !cur && h('button.flyto', { onclick: () => { ui.close(true); g.travel(r.id); } }, 'Лететь сюда'), cur && h('p.dim', 'Вы здесь')));
   })));
 }
 
 function help(ui) {
-  const g = ui.g, S = g.store.s, k = (a, b) => [h('dt', a.split(' ').map(x => h('kbd', x))), h('dd', b)];
-  return h('div.sheet', head(ui, 'Справка'), h('div.help',
-    h('section', h('h3', 'Полёт'), h('dl.keys', k('W A S D', 'движение'), k('Пробел C', 'вверх и вниз'), k('Shift', 'ускорение'), k('Мышь', 'обзор: щёлкните, чтобы захватить курсор, Esc отпускает'), k('ЛКМ', 'удерживать: притянуть атом'), k('E', 'открыть камеру'))),
-    h('section', h('h3', 'Камера удержания'), h('dl.keys', k('ЛКМ', 'тянуть атом к атому: связь. Щелчок по атому или связи: карточка'), k('ПКМ', 'вращать вид, колесо приближает'), k('W S', 'нагреть, остудить'), k('D A', 'сжать, разжать. С Shift медленнее'), k('B', 'сборка или реактор'), k('1 … 6', 'инструменты'), k('G', 'забрать всё в хранилище'), k('X', 'разорвать связь или забрать молекулу'), k('Shift+щелчок', 'вынести из хранилища сразу пять'))),
+  const g = ui.g, K = a => keyName(g.pf.key(a)), k = (a, b) => [h('dt', (Array.isArray(a) ? a : [a]).map(x => h('kbd', x))), h('dd', b)];
+  return h('div.sheet', head(ui, 'Справка'), h('div.help.scroll',
+    h('section', h('h3', 'Полёт'), h('dl.keys', k([K('forward'), K('left'), K('back'), K('right')], 'движение'), k([K('up'), K('down')], 'вверх и вниз'), k(K('boost'), 'ускорение'), k('Мышь', 'обзор: щёлкните, чтобы захватить курсор'), k('ЛКМ', 'удерживать: притянуть атом'), k(K('lab'), 'открыть камеру'), k('Esc', 'пауза'))),
+    h('section', h('h3', 'Камера удержания'), h('dl.keys', k('ЛКМ', 'тянуть атом к атому: связь. Щелчок: карточка'), k('ПКМ', 'вращать вид, колесо приближает'), k([K('forward'), K('back')], 'нагреть, остудить'), k([K('right'), K('left')], `сжать, разжать. С ${K('boost')} медленнее`), k(K('mode'), 'сборка или реактор'), k('1 … 6', 'инструменты'), k(K('collect'), 'забрать всё в хранилище'), k(K('cut'), 'разорвать связь или забрать молекулу'), k('Shift+щелчок', 'вынести из хранилища сразу пять'))),
+    h('section', h('h3', 'Звёздная кузница'), h('dl.keys', k('ЛКМ', 'инструмент; в «Осмотре» выбирает звезду и вращает вид'), k('ПКМ', 'вращать вид, колесо приближает'), k([K('forward'), K('left'), K('back'), K('right')], 'перемещать взгляд'), k('1 … 7', 'инструменты'), k(K('follow'), 'следить за звездой'), k(K('cut'), 'показать разрез'), k(K('freeze'), 'остановить время'))),
+    h('section', h('h3', 'Геймпад'), h('dl.keys', k('Стики', 'движение и обзор'), k('A', 'притянуть атом'), k('X', 'камера'), k('Y', 'таблица'), k('Start', 'пауза'))),
     h('section', h('h3', 'Что здесь по-настоящему'), h('ul',
-      h('li', 'Направление каждой реакции считается по ΔG = ΔH − TΔS + ΔnRT·ln P с табличными энтальпиями и энтропиями. Поэтому аммиаку нужно давление, а известняку жар.'),
-      h('li', 'Кипение следует уравнению Клапейрона — Клаузиуса, ионизация уравнению Саха, распад молекул энергии связи.'),
-      h('li', 'Заряд меняет валентность по принципу изоэлектронности: N⁺ ведёт себя как C, O⁻ как F.'),
-      h('li', 'Энергия ядерных реакций получена из измеренных масс 3 400 нуклидов, периоды полураспада из базы NUBASE.'),
-      h('li', 'Температуры зажигания выведены из кулоновского барьера по Гамову.'))),
+      h('li', 'Направление каждой реакции считается по ΔG = ΔH − TΔS + ΔnRT·ln P с табличными энтальпиями и энтропиями. Поэтому аммиаку нужно давление, а известняку жар.'), h('li', 'Кипение следует уравнению Клапейрона — Клаузиуса, ионизация уравнению Саха, распад молекул энергии связи.'), h('li', 'Заряд меняет валентность по принципу изоэлектронности: N⁺ ведёт себя как C, O⁻ как F.'), h('li', 'Энергия ядерных реакций получена из измеренных масс 3 400 нуклидов, периоды полураспада из базы NUBASE.'),
+      h('li', 'В кузнице газ движется под собственной тяжестью и давлением. Критические массы звёзд меняются как G в степени −3/2, светимость Солнца как G⁷ (Теллер, 1948).'), h('li', 'Свет у чёрной дыры идёт по геодезическим метрики Шварцшильда.'))),
     h('section', h('h3', 'Что упрощено'), h('ul',
-      h('li', 'В камере десятки частиц, а не 10²³. Температура и давление заданы полем и управляют вероятностями.'),
-      h('li', 'Скорости атомов на экране сжаты, иначе при миллионе градусов ничего не было бы видно. Медленные реакции ускорены.'),
-      h('li', 'Редких элементов в туманностях в тысячи раз больше, чем в действительности, а расстояния между частицами в миллиарды раз меньше.'),
-      h('li', 'Катализатор представлен одним атомом металла. Настоящему нужна поверхность кристалла.'),
-      h('li', 'Валентность VI серы и V фосфора показана по школьной модели с d-орбиталями. Современная квантовая химия описывает её иначе.'),
-      h('li', 'Сечения синтеза сверхтяжёлых ядер завышены: в Дубне одно ядро ждали неделями.'))),
-    h('section', h('h3', 'Настройки'), h('label.chk', h('input', { type: 'checkbox', checked: !!S.set.sound, onchange: e => { S.set.sound = +e.target.checked; g.sound.set(e.target.checked); g.store.save(); } }), 'Звук: каждый атом звучит своими спектральными линиями, опущенными на 40 октав'), h('button', { onclick: () => { g.store.save(); location.reload(); } }, 'Сохранить и выйти в меню'))));
+      h('li', 'В камере десятки частиц, а не 10²³. Температура и давление заданы полем и управляют вероятностями. Скорости сжаты, медленные процессы ускорены.'), h('li', 'Редких элементов в туманностях в тысячи раз больше, чем в действительности. Катализатор представлен одним атомом. Сечения синтеза сверхтяжёлых ядер завышены.'), h('li', 'Валентность VI серы и V фосфора показана по школьной модели с d-орбиталями.'),
+      h('li', 'В кузнице каждая частица газа — это десятая доля массы Солнца. Размеры звёзд сжаты: иначе рядом нельзя показать гиганта и пульсар. Каждая стадия жизни звезды ускорена по-своему, в карточке указаны настоящие сроки.'), h('li', 'Массы выброшенных элементов — приближение к расчётным таблицам, а поведение звёзд при другой гравитации выведено из законов подобия, а не из полной модели.')))));
 }
 
+// ---------------------------------------------------------------- оболочка игры
+const time = t => t < 60 ? 'меньше минуты' : t < 3600 ? Math.round(t / 60) + ' мин' : Math.floor(t / 3600) + ' ч ' + Math.round(t % 3600 / 60) + ' мин';
+const about = s => `${s.sandbox ? 'Песочница' : s.mission >= MISSIONS.length ? 'Сюжет пройден' : `Задание ${s.mission + 1} из ${MISSIONS.length}`}, элементов ${Object.keys(s.seenEl).length}, веществ ${Object.keys(s.seenMol).length}`;
 function menu(ui) {
-  const g = ui.g, s = g.store.load(), seen = s ? Object.keys(s.seenEl).length : 0, strip = h('canvas.mstrip', { width: 1400, height: 40 }); spectrum(strip, [1, 2, 6, 7, 8, 11, 20, 26]);
-  const fresh = k => () => { if (s && k !== 'continue' && !(fresh.sure === k)) { fresh.sure = k; note.textContent = 'Прежнее сохранение будет стёрто. Нажмите ещё раз, чтобы начать заново.'; return; } g.start(k); };
-  const note = h('p.mnote', s ? `Сохранение: ${s.sandbox ? 'песочница' : `задание ${Math.min(s.mission + 1, 20)}`}, открыто элементов ${seen} из 118.` : 'Начните с водорода и доберитесь до оганесона.');
-  return h('div.menu', h('h1', 'Нуклеосинтез'), strip, h('p.lead', 'Соберите вещество из атомов, а атомы из звёзд.'), h('div.mb', s && h('button.pri', { onclick: () => g.start('continue') }, 'Продолжить'), h('button' + (s ? '' : '.pri'), { onclick: fresh('new') }, 'Новая игра'), h('button', { onclick: fresh('sandbox') }, 'Песочница')), note);
+  const g = ui.g, s = g.store.load(), strip = h('canvas.mstrip', { width: 1400, height: 40 }); spectrum(strip, [1, 2, 6, 7, 8, 11, 20, 26]);
+  return h('div.menu', h('h1', 'Нуклеосинтез'), strip, h('p.lead', 'Соберите вещество из атомов, а атомы из звёзд.'), h('div.mb', s ? h('button.pri', { onclick: () => g.start('continue') }, 'Продолжить') : h('button.pri', { onclick: () => g.start('new') }, 'Новая игра'), h('button', { onclick: () => g.start('forge') }, 'Звёздная кузница')),
+    h('div.mb2', h('button', { onclick: () => ui.open('saves') }, s ? 'Новая игра и сохранения' : 'Песочница и сохранения'), h('button', { onclick: () => ui.open('settings') }, 'Настройки'), h('button', { onclick: () => ui.open('ach') }, 'Достижения'), h('button', { onclick: () => ui.open('help') }, 'Справка'), DESKTOP && h('button', { onclick: () => g.quit() }, 'Выйти из игры')), h('p.mnote', s ? about(s) + '.' : 'Начните с водорода и доберитесь до оганесона.'));
 }
-export const OVERLAYS = { table, atlas, map, help, menu };
-export { isMetal, pow10 };
+function pause(ui) {
+  const g = ui.g, S = g.store.s, forge = g.mode === 'forge', B = (t, f, c = '') => h('button' + c, { onclick: f }, t);
+  return h('div.sheet.narrow', h('header.mh', h('h2', 'Пауза')), h('div.pz', B('Продолжить', () => ui.close(true), '.pri'), B('Настройки', () => ui.open('settings')), B('Сохранения', () => ui.open('saves')), B('Достижения', () => ui.open('ach')), B('Справка', () => ui.open('help')), B(document.fullscreenElement ? 'Выйти из полного экрана' : 'Полный экран', () => { g.fullscreen(); setTimeout(() => ui.redraw(), 250); }), B('В главное меню', () => g.toMenu()), DESKTOP && B('Выйти из игры', () => g.quit())),
+    h('p.dim.pzn', `${about(S)}. ${forge ? 'Состояние галактики не сохраняется, решённые задачи и собранные атомы остаются.' : ''} Время в игре: ${time(S.time || 0)}.`));
+}
+let stab = 'gfx';
+function settings(ui) {
+  const g = ui.g, p = g.pf.p, body = h('div.set.scroll'), tabs = h('div.seg'), apply = () => { g.applyGfx(); g.pf.save(); };
+  const row = (n, c, t) => h('label.srow', h('span', n, t && h('small', t)), c), range = (o, k, a, b, st, fmt, f) => { const out = h('output', fmt(o[k])); return h('div.rg', h('input', { type: 'range', min: a, max: b, step: st, value: o[k], oninput: e => { o[k] = +e.target.value; out.textContent = fmt(o[k]); f?.(); }, onchange: () => g.pf.save() }), out); }, chk = (o, k, f) => h('input', { type: 'checkbox', checked: !!o[k], onchange: e => { o[k] = +e.target.checked; (f || (() => g.pf.save()))(); } }), pct = v => Math.round(v * 100) + ' %';
+  const manual = () => { if (p.gfx.preset !== 'my') { p.gfx.preset = 'my'; pre?.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === 'my')); } apply(); }; let pre;
+  const draw = () => {
+    fill(tabs, [['gfx', 'Графика'], ['snd', 'Звук'], ['ctl', 'Управление'], ['play', 'Игра']].map(([k, n]) => h('button' + (stab === k ? '.on' : ''), { onclick: () => { stab = k; draw(); } }, n)));
+    if (stab === 'gfx') fill(body, row('Качество', pre = h('div.seg.small', [['auto', 'Авто'], ['low', 'Низкое'], ['medium', 'Среднее'], ['high', 'Высокое'], ['ultra', 'Ультра'], ['my', 'Своё']].map(([k, n]) => h('button' + (p.gfx.preset === k ? '.on' : ''), { 'data-k': k, onclick: e => { e.preventDefault(); if (k !== 'my') { g.pf.preset(k); apply(); draw(); } } }, n))), 'На «Авто» разрешение само снижается, если кадров мало'), row('Чёткость изображения', range(p.gfx, 'scale', .4, 1.5, .05, pct, manual)), row('Свечение', range(p.gfx, 'bloom', 0, 1.6, .05, pct, manual)), row('Яркость', range(p.gfx, 'exposure', .6, 1.6, .05, pct, apply)), row('Угол обзора в полёте', range(p.gfx, 'fov', 45, 95, 1, v => v + '°')), row('Частиц газа в кузнице', range(p.gfx, 'gas', 800, 6000, 100, v => v, manual), 'Больше частиц — красивее облака, но выше нагрузка на процессор'), row('Размер интерфейса', range(p.gfx, 'ui', .8, 1.4, .05, pct, () => { document.documentElement.style.setProperty('--ui', p.gfx.ui); })), row('Подписи на атомах', chk(p.gfx, 'labels', apply)), row('Меньше вспышек и тряски', chk(p.gfx, 'calm')), row('Показывать частоту кадров', chk(p.gfx, 'fps')), row('Полный экран', h('button', { onclick: e => { e.preventDefault(); g.fullscreen(); } }, keyName(g.pf.key('full')))));
+    if (stab === 'snd') { const f = () => g.sound.apply(p.snd); fill(body, row('Общая громкость', range(p.snd, 'master', 0, 1, .05, pct, f)), row('Музыка', range(p.snd, 'music', 0, 1, .05, pct, f), 'Сочиняется на ходу и меняется с областью космоса'), row('Эффекты', range(p.snd, 'sfx', 0, 1, .05, pct, () => { f(); g.sound.atom(1); }), 'Каждый атом звучит своими спектральными линиями, опущенными на 40 октав')); }
+    if (stab === 'ctl') fill(body, row('Чувствительность мыши', range(p.ctl, 'sens', .2, 3, .05, pct)), row('Обратная вертикаль', chk(p.ctl, 'invert')), h('div.keysg', ACTIONS.map(([a, n]) => h('div.srow', h('span', n), h('button', { onclick: e => { const b = e.currentTarget; b.textContent = 'Нажмите клавишу'; b.classList.add('on'); b.blur(); g.rebind = c => { if (c !== 'Escape') g.pf.bind(a, c); draw(); ui.refresh(); }; } }, keyName(g.pf.key(a)))))), h('div.srow', h('span', 'Стрелки всегда дублируют движение'), h('button', { onclick: () => { p.ctl.keys = {}; g.pf.save(); draw(); ui.refresh(); } }, 'Вернуть обычные клавиши')));
+    if (stab === 'play') fill(body, row('Пауза, когда окно неактивно', chk(p.play, 'blur')), row('Подсказки к заданиям', chk(p.play, 'hints', () => { g.pf.save(); if (g.mode !== 'menu') ui.mission(); })), h('div.srow', h('span', 'Все настройки', h('small', 'Достижения и сохранения останутся')), h('button', { onclick: () => { const d = defaults(); for (const k of ['gfx', 'snd', 'ctl', 'play']) p[k] = d[k]; g.pf.save(); g.sound.apply(p.snd); g.applyGfx(); draw(); } }, 'Сбросить')));
+  };
+  draw(); return h('div.sheet', head(ui, 'Настройки'), h('div.abar', tabs), body);
+}
+function saves(ui) {
+  const g = ui.g, S = g.store, menu = g.mode === 'menu', sure = {}; if (!menu && !S.ghost) S.save();
+  const ask = (k, b, t, f) => { if (sure[k]) return f(); sure[k] = 1; b.textContent = t; b.classList.add('warn'); }, dl = h('textarea', { rows: 4, 'aria-label': 'Код сохранения', placeholder: 'Вставьте сюда код сохранения, чтобы перенести игру с другого компьютера' });
+  return h('div.sheet', head(ui, 'Сохранения'), h('div.sv.scroll', SLOTS.map(n => { const s = S.load(n), cur = !menu && n === S.slot && !S.ghost; return h('article' + (cur ? '.cur' : ''), h('div', h('h3', `Ячейка ${n}`, cur && h('small', ' сейчас играете')), h('p', s ? about(s) : 'Пусто'), s && h('p.dim', `Время в игре: ${time(s.time || 0)}${s.saved ? ', сохранено ' + new Date(s.saved).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : ''}`)),
+    h('div.row', s && !cur && h('button.pri', { onclick: () => g.start('continue', n) }, 'Играть'), h('button', { onclick: e => s ? ask('n' + n, e.currentTarget, 'Стереть и начать?', () => g.start('new', n)) : g.start('new', n) }, 'Новая игра'), h('button', { onclick: e => s ? ask('s' + n, e.currentTarget, 'Стереть и начать?', () => g.start('sandbox', n)) : g.start('sandbox', n) }, 'Песочница'), s && !cur && h('button', { onclick: e => ask('d' + n, e.currentTarget, 'Точно удалить?', () => { S.erase(n); ui.redraw(); }) }, 'Удалить'), s && h('button', { onclick: () => { dl.value = btoa(unescape(encodeURIComponent(JSON.stringify(s)))); dl.select(); navigator.clipboard?.writeText(dl.value).then(() => ui.toast(`Код ячейки ${n} скопирован.`, 'good'), () => {}); } }, 'Код для переноса')));
+  }), h('div.imp', dl, h('button', { onclick: () => { let s = null; try { s = S.parse(decodeURIComponent(escape(atob(dl.value.trim())))); } catch { /* не код */ } if (!s) { ui.toast('Это не похоже на код сохранения Нуклеосинтеза.', 'bad'); return; } const free = SLOTS.find(n => !S.load(n)); if (!free) { ui.toast('Свободных ячеек нет: сначала удалите одну.', 'bad'); return; } localStorage.setItem('nucleosynthesis-save-' + free, JSON.stringify(s)); ui.toast(`Загружено в ячейку ${free}.`, 'good'); ui.redraw(); } }, 'Загрузить из кода'))));
+}
+function ach(ui) { const A = ui.g.pf.p.ach, n = ACH.filter(a => A[a.id]).length; return h('div.sheet', head(ui, 'Достижения', h('p', `${n} из ${ACH.length}`)), h('div.achl.scroll', [...ACH].sort((a, b) => !!A[b.id] - !!A[a.id]).map(a => h('div' + (A[a.id] ? '.on' : ''), h('b', a.n), h('span', a.t), A[a.id] && h('small', new Date(A[a.id]).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })))))); }
+export const OVERLAYS = { table, atlas, map, help, menu, pause, settings, saves, ach };
+export { isMetal, pow10, PRESETS };

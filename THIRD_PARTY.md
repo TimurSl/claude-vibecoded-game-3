@@ -4,6 +4,7 @@
 |---|---|---|
 | Three.js | https://threejs.org | MIT, © Three.js Authors |
 | Шрифты Sofia Sans Condensed, Extra Condensed | https://github.com/lettersoup/Sofia-Sans | SIL Open Font License 1.1 |
+| Electron (только в приложении) | https://www.electronjs.org | MIT; лицензии Chromium лежат в архиве, файл LICENSES.chromium.html |
 | Свойства элементов, нуклиды, энергии ионизации | пакет `mendeleev` (данные NIST ASD, AME, NUBASE, Pyykkö, CRC) | MIT |
 | ΔHf, S°, температуры фазовых переходов | пакет `chemicals` (данные CRC, ATcT, DIPPR и др.) | MIT |
 | Геометрия молекул | RDKit, ETKDG и MMFF94 | BSD-3-Clause |

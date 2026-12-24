@@ -21,7 +21,7 @@ void main(){
   float cloud = smoothstep(.38,.86,f), fil = pow(g, 1.7);
   // система координат небесного объекта
   vec3 o = normalize(uObj), ux = normalize(cross(vec3(0,1,0), o)), uy = cross(o, ux);
-  float ang = acos(clamp(dot(d,o),-1.,1.)); vec2 uv = vec2(dot(d,ux), dot(d,uy)) / max(.15, dot(d,o)); float front = smoothstep(.1,.35,dot(d,o)); if (uType > 1) uv *= 1.75;
+  float ang = acos(clamp(dot(d,o),-1.,1.)); vec2 uv = vec2(dot(d,ux), dot(d,uy)) / max(.15, dot(d,o)); float front = smoothstep(.1,.35,dot(d,o)); if (uType > 1 && uType < 6) uv *= 1.75;
   float dust = smoothstep(.50,.78, fbm(p*2.2 - 1.8*q.yzx));
   vec3 col = vec3(.0025,.003,.006);
   // межзвёздный фон и дальний млечный путь
@@ -70,6 +70,9 @@ void main(){
     col += front*shell*(mix(uA,uC,smoothstep(.42,.62,w.y))*fl + uB*fl2*smoothstep(.40,.65,w.z)*1.1) * .95;
     col += front*uB*edge*.55*(.4+w.x); col += front*uA*smoothstep(R,.0,r)*.07;
     col += (uA*.5+uB*.4)*cloud*.10; col += vec3(.7,.8,1.)*exp(-ang*80.)*3.;
+  } else if (uType == 6) {     // межгалактический простор: млечный путь
+    float mw = exp(-pow((d.y*.92 + d.z*.30 + (q.x-.5)*.16)*4.6, 2.)); col += mix(uA, uB, k) * mw * (.10+.42*k*k) * (1.-.88*smoothstep(.44,.66,fbm(p*3.1-1.4*q.yzx)));
+    col += uC * cloud * .045;
   } else {                     // килоновая: голубые полярные выбросы, красный тор, джет
     vec2 e = rot(.62)*uv; float r = length(e);
     float cone = exp(-pow(e.x/(.05+abs(e.y)*.62),2.)) * exp(-r*2.5);
@@ -122,5 +125,6 @@ export class Sky {
     u.uA.value.setRGB(...s.a); u.uB.value.setRGB(...s.b); u.uC.value.setRGB(...s.c); u.uDust.value.setRGB(...s.dust); u.uDens.value = s.dens; u.uSeed.value = s.seed; u.uType.value = s.type;
     const tm = this.r.toneMapping; this.r.toneMapping = THREE.NoToneMapping; this.cubeCam.update(this.r, this.bakeScene); this.r.toneMapping = tm;
   }
+  resize(n) { this.size = n; this.rt.dispose(); this.rt = new THREE.WebGLCubeRenderTarget(n, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.cubeCam = new THREE.CubeCamera(.1, 10, this.rt); this.dome.material.uniforms.uSky.value = this.rt.texture; }
   setPixelRatio(v) { this.stars.material.uniforms.uPR.value = v; }
 }

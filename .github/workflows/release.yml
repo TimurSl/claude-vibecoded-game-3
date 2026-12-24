@@ -1,0 +1,35 @@
+# Собирает приложения для трёх систем. Запуск: вкладка Actions → «Сборка приложений» → Run workflow, либо тег вида v2.1.0.
+name: Сборка приложений
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: win32 }
+          - { os: ubuntu-latest, target: linux }
+          - { os: macos-latest, target: darwin }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+        if: matrix.target == 'linux'
+      - run: node tools/desktop.mjs ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with: { name: 'Nucleosynthesis-${{ matrix.target }}', path: release/*, compression-level: 0 }
+      - name: Приложить к релизу
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Нуклеосинтез $GITHUB_REF_NAME" --generate-notes || true
+          gh release upload "$GITHUB_REF_NAME" release/* --clobber
