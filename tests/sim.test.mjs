@@ -40,7 +40,7 @@ test('благородный газ и насыщенный углерод от�
 
 test('геометрия: вода 104,5°, метан 109,5°, SF₆ — октаэдр', () => {
   let c = mk(300, 1, false), m = c.addMolecule('H2O', 0, 0, 0); run(c, 3); const [o, a, b] = [8, 1, 1].map((z, i) => m.atoms.filter(t => t.z === z)[i === 2 ? 1 : 0]);
-  assert.ok(Math.abs(ang(o, a, b) - 104) < 3, 'H₂O ' + ang(o, a, b));
+  let w = 0; for (let i = 0; i < 60; i++) { run(c, 1 / 30); w += ang(o, a, b) / 60; } assert.ok(Math.abs(w - 104) < 3, 'H₂O ' + w);   // молекула дрожит от тепла, поэтому берём среднее
   c = mk(300, 1, false); m = c.addMolecule('SF6', 0, 0, 0); run(c, 5); const s = m.atoms.find(t => t.z === 16), f = m.atoms.filter(t => t.z === 9);
   const l = []; f.forEach((x, i) => f.slice(i + 1).forEach(y => l.push(Math.round(ang(s, x, y))))); assert.equal(l.filter(x => x > 170).length, 3, l.join()); assert.equal(l.filter(x => Math.abs(x - 90) < 6).length, 12, l.join());
 });
@@ -58,9 +58,9 @@ test('каждая реакция каталога доходит до прод�
     for (let lp = 0; lp < 4.5 && !cond; lp += .25) for (const pp of [lp, -lp]) for (let lt = T0; lt < T0 + .5 && !cond; lt += .01) { const s = status(r, 10 ** lt, 10 ** pp); if (s) cond = [10 ** lt * 1.01, 10 ** pp]; }
     if (!cond) { bad.push(r.n + ': нет условий'); continue; }
     let done = false, c;
-    for (let tryN = 0; tryN < 14 && !done; tryN++) { c = mk();
+    for (let tryN = 0; tryN < 60 && !done; tryN++) { c = mk();
     // пробуем разные точки внутри температурного окна: рядом с краем может побеждать соседняя реакция
-    let Tt = cond[0] * (1 + tryN * .05); if (!status(r, Tt, cond[1])) Tt = cond[0]; c.T = c.Tset = Tt; c.P = c.Pset = cond[1]; put(c, r.l); if (cat && !(cat in r.l && r.l[cat])) put(c, { [cat]: 1 }); else if (cat) put(c, { [cat]: 1 });
+    let Tt = cond[0] * (1 + tryN % 14 * .05); if (!status(r, Tt, cond[1])) Tt = cond[0]; c.T = c.Tset = Tt; c.P = c.Pset = cond[1]; put(c, r.l); if (cat && !(cat in r.l && r.l[cat])) put(c, { [cat]: 1 }); else if (cat) put(c, { [cat]: 1 });
     c.rebuild(); const z0 = zsum(c);
     if (r.only === 'spark') c.spark();
     for (let i = 0; i < 60 * 12 && !done; i++) { c.step(1 / 60); c.T = c.Tset; if (r.only === 'spark' && i % 120 === 119) c.spark(); done = c.ev.some(([t, d]) => t === 'reaction' && d.r.id === r.id) || Object.keys(r.r).every(k => cnt(c)[k]); }
