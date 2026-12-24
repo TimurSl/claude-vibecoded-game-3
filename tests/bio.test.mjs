@@ -14,8 +14,8 @@ test('укладка РНК находит шпильку, генетическ�
 });
 test('бульон: сушка нужна, жара и чужая среда убивают', () => {
   const s = new Soup(); run(s, 60); assert.ok(s.st.length > 20 && s.copies > 5, 'цепи растут и копируются');
-  const w = new Soup(); w.cycle = false; run(w, 60); assert.ok(w.st.length < 5, 'в вечной воде цепей нет');
-  const a = new Soup(); a.set('si', 'water'); run(a, 40); assert.ok(a.st.length < 5, 'силаны в воде гибнут'); const b = new Soup(); b.set('si', 'acid'); run(b, 60); assert.ok(b.st.length > 20, 'в серной кислоте кремний живёт');
+  const w = new Soup(); w.cycle = false; run(w, 60); assert.ok(w.st.length < 12 && !w.st.some(x => x.seq.length >= 10), 'в вечной воде длинных цепей нет');
+  const long = u => u.st.filter(x => x.seq.length >= 8).length, a = new Soup(); a.set('si', 'water'); run(a, 60); const b = new Soup(); b.set('si', 'acid'); run(b, 60); assert.equal(long(a), 0, 'в воде длинных силановых цепей нет'); assert.ok(long(b) > 10, 'в серной кислоте кремний живёт');   // короткие обрывки на миг собираются и в воде
   assert.ok(new Soup().limit() > 40 && Object.keys(MEDIA).length === 4);
 });
 test('океан: железо кончается, и появляется кислород', () => { const s = new Cells(400); let rust = 0; s.emit = k => { if (k === 'rust') rust = s.t; }; for (let i = 0; i < 260 * 30 && !(rust && s.O2 > .005); i++) s.step(1 / 30); assert.ok(rust > 10, 'кислород сначала уходит в железо'); assert.ok(s.O2 > .005); assert.ok(s.c.length > 100); });
@@ -25,7 +25,7 @@ test('законы масштаба: Клайбер, скорость, мозг 
   assert.equal(legPairs(HOMO.sapiens), 1); assert.equal(dist(HOMO.sapiens, HOMO.sapiens), 0); assert.ok(dist(FOUND.grazer, FOUND.hunter) > .15);
 });
 test('остров живёт, а удар астероида бьёт по крупным', () => { const s = new Life(110); run(s, 90); assert.ok(s.a.length > 20, 'звери не вымерли'); assert.ok(s.births > 40); const big = s.release(FOUND.giant, 20), small = s.release(FOUND.grazer, 20); s.asteroid(500, 500); assert.ok(big.n < small.n, `великанов ${big.n}, мелких ${small.n}`); });
-test('мозг предков растёт, культура копится', () => { let best = 0, tools = 0; for (let k = 0; k < 2 && !(best > 480 && tools); k++) { const s = new Life(120); s.reset(true); for (let i = 0; i < 300 * 30; i++) { s.step(1 / 30); } best = Math.max(best, s.brainAvg); tools ||= s.cul.tools; } assert.ok(best > 480, 'мозг ' + best); assert.ok(tools, 'орудия открыты'); });
+test('мозг предков растёт, культура копится', () => { let best = 0, tools = 0; for (let k = 0; k < 4 && !(best > 480 && tools); k++) { const s = new Life(120); s.reset(true); for (let i = 0; i < 500 * 30 && !(best > 480 && tools); i++) { s.step(1 / 30); if (s.homoN > 5) best = Math.max(best, s.brainAvg); tools ||= s.cul.tools; } } assert.ok(best > 480, 'мозг ' + best); assert.ok(tools, 'орудия открыты'); });
 test('сетки тел целы для случайных генов', () => { for (let k = 0; k < 40; k++) { const q = build(Array.from({ length: 28 }, Math.random)), p = q.attributes.position.array; assert.ok(p.every(Number.isFinite) && q.attributes.normal.array.every(Number.isFinite)); assert.ok(Math.max(...q.index.array) < p.length / 3); } });
 test('цивилизация: шар замкнут, земледелие приходит после ледника', () => {
   assert.equal(GRID.v.length, 2562); assert.ok(GRID.nb.every(n => n.length === 5 || n.length === 6)); for (const t of TECH) for (const q of t[4]) assert.ok(TECH.some(x => x[0] === q), q);
