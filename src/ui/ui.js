@@ -52,9 +52,9 @@ export class UI {
 
   // ------------------------------------------------------------------ обновление
   enter() { this.close(true); this.root.hidden = false; document.body.classList.add('playing'); }
-  refresh(full) { const S = this.g.store.s; this.root.classList.toggle('lab', this.g.mode === 'lab'); this.root.classList.toggle('forge', this.g.mode === 'forge'); for (const [k, a] of [...this.kb, [this.eOpenK, 'lab']]) k.textContent = keyName(this.g.pf.key(a)); this.root.classList.toggle('sandbox', S.sandbox); if (full) { this.mission(); this.region(); this.cond(); } this.tools(); this.store(); this.inspect(); this.list(); this.modes(); }
+  refresh(full) { const S = this.g.store.s; this.root.classList.toggle('lab', this.g.mode === 'lab'); this.root.classList.toggle('forge', !!this.g.big); this.root.classList.toggle('bio', this.g.mode === 'bio'); for (const [k, a] of [...this.kb, [this.eOpenK, 'lab']]) k.textContent = keyName(this.g.pf.key(a)); this.root.classList.toggle('sandbox', S.sandbox); if (full) { this.mission(); this.region(); this.cond(); } this.tools(); this.store(); this.inspect(); this.list(); this.modes(); }
   tick(dt) {
-    this.t += dt; const g = this.g; this.eFps.hidden = !g.pf.p.gfx.fps; if (g.pf.p.gfx.fps && (this.ft = (this.ft || 0) - dt) < 0) { this.ft = .5; this.eFps.textContent = Math.round(g.fps || 60) + ' к/с'; } if (g.mode === 'menu') return; if (g.mode === 'forge') { if (!this.overlay) g.forge.ui.tick(dt); this.dirty = false; return; }
+    this.t += dt; const g = this.g; this.eFps.hidden = !g.pf.p.gfx.fps; if (g.pf.p.gfx.fps && (this.ft = (this.ft || 0) - dt) < 0) { this.ft = .5; this.eFps.textContent = Math.round(g.fps || 60) + ' к/с'; } if (g.mode === 'menu') return; if (g.big) { if (!this.overlay) g.big.ui.tick(dt); this.dirty = false; return; }
     if (g.mode === 'lab' && !this.overlay) {
       this.dt = (this.dt || 0) - dt; if (this.dt < 0) { this.dt = .1; this.readouts(); this.map.draw(null, this.hoverRx); }
       this.lt = (this.lt || 0) - dt; if (this.lt < 0) { this.lt = .45; this.list(); }

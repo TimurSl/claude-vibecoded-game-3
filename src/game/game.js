@@ -16,6 +16,7 @@ import { Sound } from './audio.js';
 import { Profile, PRESETS, DESKTOP } from './settings.js';
 import { ACH } from './achievements.js';
 import { Forge } from '../forge/forge.js';
+import { Bio } from '../bio/bio.js';
 import { UI } from '../ui/ui.js';
 import { EL, MOL, MAIN_A, nuclide, isoText, isMetal } from '../core/data.js';
 import { valences } from '../core/valence.js';
@@ -25,6 +26,7 @@ import { LATTICE_RU } from '../sim/lattice.js';
 
 const Q = new URLSearchParams(location.search), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const LAB_FOV = 48;
+const BIO_SKY = { id: 'bio', n: 'Древо жизни', T: 300, light: [1, 1, 1], sky: { type: 6, a: [.2, .5, .4], b: [.5, .6, .3], c: [.2, .3, .5], dust: [.01, .01, .02], dens: .2, seed: 41.5 } };
 const FORGE_SKY = { id: 'forge', n: 'Звёздная кузница', T: 10, light: [1, .95, .9], sky: { type: 6, a: [.42, .52, .85], b: [.85, .62, .42], c: [.30, .22, .50], dust: [.01, .01, .02], dens: .3, seed: 83.5 } };
 
 export class Game {
@@ -41,26 +43,33 @@ export class Game {
     this.chamber = new Chamber((t, d) => this.event(t, d)); this.view = new ChamberView(this.scene, this.chamber, this.R);
     this.orbit = { yaw: .5, pitch: .25, dist: 27 }; this.tool = 'hand'; this.nm = 80; this.beamE = 245; this.proj = null; this.sel = null; this.selBond = null; this.camK = 0; this.warp = 0;
     this.ptr = { x: 0, y: 0, down: false }; this.ray = new THREE.Raycaster(); this.dir = new THREE.Vector3(); this.tmp = new THREE.Vector3(); this.cool = 0; this.perf = { t: 0, n: 0, pr: 1 };
-    this.ui = new UI(this); if (low) this.pf.p.gfx.gas = Math.min(this.pf.p.gfx.gas, 1500); this.forge = new Forge(this); this.applyGfx(); this.bind(); this.resize(); addEventListener('resize', () => this.resize());
+    this.ui = new UI(this); if (low) this.pf.p.gfx.gas = Math.min(this.pf.p.gfx.gas, 1500); this.forge = new Forge(this); this.bio = new Bio(this); this.applyGfx(); this.bind(); this.resize(); addEventListener('resize', () => this.resize());
   }
   // ------------------------------------------------------------------ запуск
   start(kind, slot = this.store.slot) {
-    const S = this.store, forge = kind === 'forge'; S.slot = slot; S.ghost = false; const had = S.load(slot);
-    if (kind === 'continue' || forge) { if (had) S.s = had; else { S.s = fresh(false); S.dirty = true; } } else S.reset(kind === 'sandbox');
+    const S = this.store, forge = kind === 'forge', bio = kind === 'bio'; S.slot = slot; S.ghost = false; const had = S.load(slot);
+    if (kind === 'continue' || forge || bio) { if (had) S.s = had; else { S.s = fresh(false); S.dirty = true; } } else S.reset(kind === 'sandbox');
     if (!S.ghost) { this.pf.p.slot = slot; this.pf.save(); } this.sound.start(); this.chamber.clear(); this.setTime(1); this.chamber.reactor = false; Object.assign(this.chamber, { T: 300, Tset: 300, P: 1, Pset: 1 }); this.mk = null;
-    this.mode = 'fly'; this.ui.enter(); if (forge) this.enterForge(); else this.region(S.s.region, true); this.ui.refresh(true);
+    this.mode = 'fly'; this.ui.enter(); if (forge) this.enterForge(); else if (bio) this.enterBio(); else this.region(S.s.region, true); this.ui.refresh(true);
     if (kind === 'sandbox') this.ui.toast('Песочница: все инструменты открыты, атомы бесконечны.', 'good');
   }
-  toMenu() { if (this.mode === 'forge') this.forge.leave(); this.store.save(); this.pf.save(); this.expectUnlock = true; document.exitPointerLock?.(); this.release(false); this.select(null); this.keys.clear(); this.hold.clear(); this.mode = 'menu'; this.view.vis = 0; this.chamber.clear(); this.roll = 0; document.body.classList.remove('playing'); this.ui.refresh(true); this.region('orion', true); this.ui.stack = []; this.ui.open('menu'); }
+  // Большие уровни устроены одинаково: своя камера, инструменты и панели.
+  get big() { return this.mode === 'forge' ? this.forge : this.mode === 'bio' ? this.bio : null; }
+  toMenu() { this.leaveBig(); this.store.save(); this.pf.save(); this.expectUnlock = true; document.exitPointerLock?.(); this.release(false); this.select(null); this.keys.clear(); this.hold.clear(); this.mode = 'menu'; this.view.vis = 0; this.chamber.clear(); this.roll = 0; document.body.classList.remove('playing'); this.ui.refresh(true); this.region('orion', true); this.ui.stack = []; this.ui.open('menu'); }
   quit() { this.store.save(); this.pf.save(); window.close(); }
+  leaveBig() { this.big?.leave(); this.sky.group.visible = true; }
+  enterBio() {
+    if (this.mode === 'lab') this.toggleLab(); this.leaveBig(); this.mode = 'bio'; this.view.vis = 0; this.expectUnlock = true; document.exitPointerLock?.(); this.reg = BIO_SKY; this.sky.group.visible = false; this.field.items = []; this.sound.scene('bio'); this.warp = 1; this.from = null; this.roll = 0; this.cam.clearViewOffset?.(); this.bio.enter(); this.ui.refresh(true);
+    if (!this.pf.p.play.bioSeen) { this.pf.p.play.bioSeen = 1; this.ui.toast('Лужа то высыхает, то наполняется, и в ней сами собираются цепи РНК. Слева эпохи и среда, внизу инструменты, справа всё о выбранном.', '', 10000); }
+  }
   enterForge() {
-    if (this.mode === 'lab') { this.toggleLab(); } this.mode = 'forge'; this.view.vis = 0; this.expectUnlock = true; document.exitPointerLock?.(); this.reg = FORGE_SKY; this.sky.bake(FORGE_SKY); this.R.uni.uLCol.value.set(1, .95, .9); this.field.items = []; this.sound.scene('forge'); this.sound.mood(3e3); this.warp = 1; this.from = null; this.roll = 0; this.cam.clearViewOffset?.(); this.forge.enter(); this.ui.refresh(true);
+    if (this.mode === 'lab') { this.toggleLab(); } this.leaveBig(); this.mode = 'forge'; this.view.vis = 0; this.expectUnlock = true; document.exitPointerLock?.(); this.reg = FORGE_SKY; this.sky.bake(FORGE_SKY); this.R.uni.uLCol.value.set(1, .95, .9); this.field.items = []; this.sound.scene('forge'); this.sound.mood(3e3); this.warp = 1; this.from = null; this.roll = 0; this.cam.clearViewOffset?.(); this.forge.enter(); this.ui.refresh(true);
     if (!this.pf.p.play.forgeSeen) { this.pf.p.play.forgeSeen = 1; this.ui.toast('Газ уже сжимается под собственной тяжестью. Слева меняются законы природы, внизу инструменты, справа всё о выбранной звезде.', '', 9000); }
   }
   // Законченный уровень можно покинуть в любую область космоса.
-  travel(id) { if (id === 'forge') { this.enterForge(); return; } if (this.mode === 'forge') { this.forge.leave(); this.mode = 'fly'; this.from = null; this.sound.scene(id); } if (this.mode === 'lab') this.toggleLab(); this.region(id); this.ui.refresh(true); this.ui.dirty = true; }
+  travel(id) { if (id === 'forge') { this.enterForge(); return; } if (id === 'bio') { this.enterBio(); return; } if (this.big) { this.leaveBig(); this.mode = 'fly'; this.from = null; this.sound.scene(id); } if (this.mode === 'lab') this.toggleLab(); this.region(id); this.ui.refresh(true); this.ui.dirty = true; }
   applyGfx() {
-    const q = this.pf.p.gfx; this.bloom.strength = .55 * q.bloom; this.bloom.enabled = q.bloom > .02; this.r.toneMappingExposure = 1.08 * q.exposure; document.documentElement.style.setProperty('--ui', q.ui); this.forge?.setCap(Math.round(q.gas)); this.R.labels.mesh.material.visible = !!q.labels;
+    const q = this.pf.p.gfx; this.bloom.strength = .55 * q.bloom; this.bloom.enabled = q.bloom > .02; this.r.toneMappingExposure = 1.08 * q.exposure; document.documentElement.style.setProperty('--ui', q.ui); this.forge?.setCap(Math.round(q.gas)); this.bio?.setCap(); this.R.labels.mesh.material.visible = !!q.labels;
     if (!this.low && this.sky.size !== q.sky) { this.sky.resize(q.sky); this.R.uni.uSky.value = this.sky.rt.texture; if (this.forge) { this.forge.V.sky = this.sky.rt.texture; for (const m of this.forge.V.holes) m.material.uniforms.uSky.value = this.sky.rt.texture; } if (this.reg) this.sky.bake(this.reg); } this.resize();
   }
   fullscreen() { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => this.ui.toast('Браузер не разрешил полный экран.', 'bad')); }
@@ -82,7 +91,7 @@ export class Game {
       if (this.rebind) { e.preventDefault(); const f = this.rebind; this.rebind = null; f(e.code); return; }
       if (this.pf.action(e.code) === 'full') { e.preventDefault(); if (!e.repeat) this.fullscreen(); return; }
       if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !/range|checkbox/.test(e.target.type) || e.ctrlKey || e.metaKey || e.altKey) { if (e.key === 'Escape') e.target.blur(); return; }
-      if (e.code === 'Tab' && this.mode !== 'menu' && this.mode !== 'forge' && !this.ui.overlay) { e.preventDefault(); this.toggleLab(); return; } if (e.code === 'Space' && !this.ui.overlay) e.preventDefault();
+      if (e.code === 'Tab' && this.mode !== 'menu' && !this.big && !this.ui.overlay) { e.preventDefault(); this.toggleLab(); return; } if (e.code === 'Space' && !this.ui.overlay) e.preventDefault();
       this.keys.add(e.code); if (e.repeat) return; this.key(e.code, e);
     });
     addEventListener('keyup', e => this.keys.delete(e.code)); addEventListener('blur', () => { this.keys.clear(); this.hold.clear(); P.down = false; if (this.pf.p.play.blur && this.mode !== 'menu' && !this.ui.overlay && !this.halt) this.ui.open('pause'); });
@@ -90,7 +99,7 @@ export class Game {
     cv.addEventListener('contextmenu', e => e.preventDefault());
     cv.addEventListener('pointerdown', e => {
       this.sound.start(); document.activeElement?.blur?.(); if (this.mode === 'menu') return; P.x = e.clientX; P.y = e.clientY; P.type = e.pointerType;
-      if (this.mode === 'forge') { try { cv.setPointerCapture(e.pointerId); } catch { /* пусто */ } if (e.pointerType === 'touch') { this.touch ??= new Map(); this.touch.set(e.pointerId, [e.clientX, e.clientY]); if (this.touch.size === 2) { this.forge.orb = null; this.forge.aim = null; this.forge.p.down = false; this.pinch = this.pinchD(); return; } } this.forge.down(e); return; }
+      if (this.big) { const F = this.big; try { cv.setPointerCapture(e.pointerId); } catch { /* пусто */ } if (e.pointerType === 'touch') { this.touch ??= new Map(); this.touch.set(e.pointerId, [e.clientX, e.clientY]); if (this.touch.size === 2) { F.orb = null; F.aim = null; F.p.down = false; this.pinch = this.pinchD(); return; } } F.down(e); return; }
       if (this.mode === 'fly') {
         if (e.pointerType === 'touch' || this.noLock && e.button === 0) { try { cv.setPointerCapture(e.pointerId); } catch { /* указатель уже отпущен */ } const it = this.field.aim(this.cam.position, this.rayTo(e.clientX, e.clientY), .09); if (it) { P.down = true; P.id = e.pointerId; } else this.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; return; }
         if (e.button === 0) { if (!this.locked) this.lock(); P.down = true; } else if (e.button === 2) { this.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch { /* пусто */ } }
@@ -102,14 +111,14 @@ export class Game {
     });
     cv.addEventListener('pointermove', e => {
       if (this.mode === 'menu') return; P.x = e.clientX; P.y = e.clientY;
-      if (this.mode === 'forge') { if (this.touch?.has(e.pointerId)) { this.touch.set(e.pointerId, [e.clientX, e.clientY]); if (this.touch.size === 2) { const d = this.pinchD(); this.forge.cam.dist = clamp(this.forge.cam.dist * this.pinch / d, 3, 460); this.pinch = d; return; } } this.forge.move(e); return; }
+      if (this.big) { const F = this.big; if (this.touch?.has(e.pointerId)) { this.touch.set(e.pointerId, [e.clientX, e.clientY]); if (this.touch.size === 2) { const d = this.pinchD(); F.cam.dist = clamp(F.cam.dist * this.pinch / d, ...F.zoom); this.pinch = d; return; } } F.move(e); return; }
       if (this.mode === 'fly') { if (this.locked) this.turn(e.movementX, e.movementY); else if (this.look && this.look.id === e.pointerId) { this.turn((e.clientX - this.look.x) * 1.6, (e.clientY - this.look.y) * 1.6); this.look.x = e.clientX; this.look.y = e.clientY; } return; }
       if (this.touch?.has(e.pointerId)) { this.touch.set(e.pointerId, [e.clientX, e.clientY]); if (this.touch.size === 2) { const d = this.pinchD(); this.orbit.dist = clamp(this.orbit.dist * this.pinch / d, 12, 60); this.pinch = d; return; } }
       if (this.orb) { this.orbit.yaw -= (e.clientX - this.orb.x) * .006; this.orbit.pitch = clamp(this.orbit.pitch + (e.clientY - this.orb.y) * .006, -1.45, 1.45); this.orb.x = e.clientX; this.orb.y = e.clientY; this.orb.m = 1; }
     });
-    const up = e => { this.touch?.delete(e.pointerId); if (this.mode === 'forge') { this.forge.up(e); return; } if (this.look?.id === e.pointerId) this.look = null; if (this.mode === 'lab') { if (this.orb && !this.orb.m && this.orb.click) { this.select(null); } this.orb = null; this.release(true); } P.down = false; };
+    const up = e => { this.touch?.delete(e.pointerId); if (this.big) { this.big.up(e); return; } if (this.look?.id === e.pointerId) this.look = null; if (this.mode === 'lab') { if (this.orb && !this.orb.m && this.orb.click) { this.select(null); } this.orb = null; this.release(true); } P.down = false; };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    cv.addEventListener('wheel', e => { e.preventDefault(); if (this.mode === 'forge') this.forge.wheel(e); if (this.mode === 'lab') this.orbit.dist = clamp(this.orbit.dist * (1 + e.deltaY * .0011), 12, 60); }, { passive: false });
+    cv.addEventListener('wheel', e => { e.preventDefault(); this.big?.wheel(e); if (this.mode === 'lab') this.orbit.dist = clamp(this.orbit.dist * (1 + e.deltaY * .0011), 12, 60); }, { passive: false });
     document.addEventListener('pointerlockchange', () => { this.ui.root.classList.toggle('locked', this.locked); if (this.locked) { this.expectUnlock = false; return; } P.down = false; const mine = this.expectUnlock; this.expectUnlock = false; if (!mine && this.mode === 'fly' && !this.ui.overlay && document.hasFocus()) this.ui.open('pause'); });
     document.addEventListener('pointerlockerror', () => this.unlockable());
     addEventListener('beforeunload', () => { if (this.mode !== 'menu') this.store.save(); this.pf.save(); });
@@ -122,7 +131,7 @@ export class Game {
   key(c, e) {
     if (this.ui.overlay) { if (c === 'Escape' || this.ui.overlayKey && this.pf.key(this.ui.overlayKey) === c) this.ui.close(); return; } if (this.mode === 'menu') return;
     if (c === 'Escape') return this.ui.open('pause'); const a = this.pf.action(c); if (['table', 'map', 'atlas', 'help'].includes(a) || c === 'F1') { e.preventDefault(); return this.ui.open(a || 'help'); }
-    if (this.mode === 'forge') { this.forge.key(a, c); return; } if (a === 'lab') return this.toggleLab(); if (this.mode !== 'lab') return; if (a === 'mode') return this.setReactor(!this.chamber.reactor); if (a === 'collect') return this.collectAll();
+    if (this.big) { this.big.key(a, c); return; } if (a === 'lab') return this.toggleLab(); if (this.mode !== 'lab') return; if (a === 'mode') return this.setReactor(!this.chamber.reactor); if (a === 'collect') return this.collectAll();
     const t = { Digit1: 'hand', Digit2: 'laser', Digit3: 'gun', Digit4: 'spark', Digit5: 'neutron', Digit6: 'accel' }[c]; if (t) return this.useTool(t);
     if (c === 'Delete' || c === 'Backspace' || a === 'cut') { if (this.selBond) this.cut(this.selBond); else if (this.sel) this.collectMol(this.sel.mol); }
   }
@@ -131,8 +140,8 @@ export class Game {
     const p = [...(navigator.getGamepads?.() || [])].find(x => x?.connected); if (!p) return; const d = v => Math.abs(v) < .16 ? 0 : v, x = d(p.axes[0] || 0), y = d(p.axes[1] || 0), rx = d(p.axes[2] || 0), ry = d(p.axes[3] || 0), B = i => !!p.buttons[i]?.pressed, hit = i => B(i) && !this.pb?.[i];
     if (x || y) { this.joy = [x, y]; this.padJoy = true; } else if (this.padJoy) { this.joy = null; this.padJoy = false; } this.pads = { up: B(5), down: B(4), boost: B(10) || B(6) };
     if (this.ui.overlay) { if (hit(12) || hit(13)) { const l = [...this.ui.eModal.querySelectorAll('button:not(:disabled),input,select')], i = l.indexOf(document.activeElement); l[(i + (hit(13) ? 1 : -1) + l.length) % l.length]?.focus(); } if (hit(0)) document.activeElement?.click?.(); if (hit(1) || hit(9)) this.ui.close(); } else if (this.mode !== 'menu') {
-      if (this.mode === 'fly') { this.turn(rx * dt * 900, ry * dt * 900); if (hit(0) || hit(7)) { this.ptr.down = true; this.ptr.type = 'pad'; this.ptr.x = innerWidth / 2; this.ptr.y = innerHeight / 2; } else if (this.ptr.type === 'pad' && !B(0) && !B(7)) this.ptr.down = false; } else { const o = this.mode === 'forge' ? this.forge.cam : this.orbit; o.yaw -= rx * dt * 1.8; o.pitch = clamp(o.pitch + ry * dt * 1.4, -1.45, 1.45); o.dist = clamp(o.dist * (1 + ((B(7) ? -1 : 0) + (B(6) ? 1 : 0)) * dt), 4, 460); }
-      if (hit(2) && this.mode !== 'forge') this.toggleLab(); if (hit(3)) this.ui.open('table'); if (hit(9)) this.ui.open('pause');
+      if (this.mode === 'fly') { this.turn(rx * dt * 900, ry * dt * 900); if (hit(0) || hit(7)) { this.ptr.down = true; this.ptr.type = 'pad'; this.ptr.x = innerWidth / 2; this.ptr.y = innerHeight / 2; } else if (this.ptr.type === 'pad' && !B(0) && !B(7)) this.ptr.down = false; } else { const o = this.big ? this.big.cam : this.orbit; o.yaw -= rx * dt * 1.8; o.pitch = clamp(o.pitch + ry * dt * 1.4, -1.45, 1.45); o.dist = clamp(o.dist * (1 + ((B(7) ? -1 : 0) + (B(6) ? 1 : 0)) * dt), ...(this.big?.zoom || [4, 460])); }
+      if (hit(2) && !this.big) this.toggleLab(); if (hit(3)) this.ui.open('table'); if (hit(9)) this.ui.open('pause');
     } this.pb = p.buttons.map(b => b.pressed);
   }
   toggleLab() {
@@ -268,13 +277,13 @@ export class Game {
   frame(dt) {
     dt = Math.min(dt, .05); this.time += dt; this.cool -= dt; this.R.uni.uTime.value = this.time; const lab = this.mode === 'lab', S = this.store.s;
     if (this.mode === 'menu') { this.yaw += dt * .018; this.pitch = .1 + Math.sin(this.time * .11) * .06; this.tmp.set(0, 0, 0); this.pos.addScaledVector(this.forward(this.dir), dt * 1.3); }
-    const frozen = !!this.ui.overlay && this.mode !== 'menu', forge = this.mode === 'forge'; this.gamepad(dt); if (!frozen && this.mode !== 'menu') { this.pf.p.time += dt; if (S) S.time = (S.time || 0) + dt; }
+    const frozen = !!this.ui.overlay && this.mode !== 'menu', forge = this.big; this.gamepad(dt); if (!frozen && this.mode !== 'menu') { this.pf.p.time += dt; if (S) S.time = (S.time || 0) + dt; }
     if (this.mode === 'fly' && !frozen) this.fly(dt);
     if (lab) this.lab(dt);
-    if (forge) this.forge.frame(dt, frozen);
+    if (forge) forge.frame(dt, frozen);
     // положение камеры наблюдателя
     const cam = this.cam; this.camK = Math.min(1, this.camK + dt * 1.6); const k = this.camK * this.camK * (3 - 2 * this.camK), p = new THREE.Vector3(), q = new THREE.Quaternion(); let fov;
-    if (forge) { this.forge.target(p); q.setFromRotationMatrix(new THREE.Matrix4().lookAt(p, this.forge.focus, new THREE.Vector3(0, 1, 0))); fov = 50; } else if (lab) { const o = this.orbit; p.set(Math.sin(o.yaw) * Math.cos(o.pitch), Math.sin(o.pitch), Math.cos(o.yaw) * Math.cos(o.pitch)).multiplyScalar(o.dist).add(this.view.o); q.setFromRotationMatrix(new THREE.Matrix4().lookAt(p, this.view.o, new THREE.Vector3(0, 1, 0))); fov = LAB_FOV; } else { p.copy(this.pos); q.setFromEuler(new THREE.Euler(this.pitch, this.yaw, this.roll, 'YXZ')); fov = this.pf.p.gfx.fov + this.speed * .35; }
+    if (forge) { forge.target(p); q.setFromRotationMatrix(new THREE.Matrix4().lookAt(p, forge.focus, new THREE.Vector3(0, 1, 0))); fov = 50; } else if (lab) { const o = this.orbit; p.set(Math.sin(o.yaw) * Math.cos(o.pitch), Math.sin(o.pitch), Math.cos(o.yaw) * Math.cos(o.pitch)).multiplyScalar(o.dist).add(this.view.o); q.setFromRotationMatrix(new THREE.Matrix4().lookAt(p, this.view.o, new THREE.Vector3(0, 1, 0))); fov = LAB_FOV; } else { p.copy(this.pos); q.setFromEuler(new THREE.Euler(this.pitch, this.yaw, this.roll, 'YXZ')); fov = this.pf.p.gfx.fov + this.speed * .35; }
     if (this.from && k < 1) { cam.position.lerpVectors(this.from.p, p, k); cam.quaternion.slerpQuaternions(this.from.q, q, k); cam.fov = this.from.f + (fov - this.from.f) * k; } else { cam.position.copy(p); cam.quaternion.copy(q); cam.fov = fov; }
     if (this.warp > 0) { this.warp = Math.max(0, this.warp - dt * .8); cam.fov += this.warp ** 2 * 60; } if (this.shake > 0) { this.shake -= dt; cam.position.x += (Math.random() - .5) * this.shake * .4; cam.position.y += (Math.random() - .5) * this.shake * .4; }
     const w = innerWidth, hh = innerHeight, sh = this.view.vis; if (sh > .01) { const tall = w < 821; cam.setViewOffset(w, hh, tall ? 0 : 38 * sh, tall ? hh * .21 * sh : 0, w, hh); } else if (forge) { const wide = w > 820; cam.setViewOffset(w, hh, wide ? 26 : 0, wide ? 0 : hh * .2, w, hh); } else if (cam.view?.enabled) cam.clearViewOffset();   // центр камеры — между панелями
@@ -291,7 +300,7 @@ export class Game {
     this.field.draw(R, cam.position, this.mode === 'fly' ? this.target : null, mask);
     if (!forge) this.motesDraw(R); if (this.mode === 'fly' && this.ptr.down) this.tractor(R);
     this.view.draw(dt, cam.position, { hover: this.hover, sel: this.sel, hoverBond: this.hoverB, selBond: this.selBond, preview: this.preview, nuclear: lab && (this.tool === 'neutron' || this.tool === 'accel'), slots: !this.chamber.reactor });
-    if (forge) this.forge.draw(frozen ? 0 : dt, cam); R.end(); this.sky.dome.material.uniforms.uGain.value = 1 + this.warp * 2.2 - this.view.vis * .55 + (forge ? this.forge.V.flash * 2.4 : 0);
+    if (forge) forge.draw(frozen ? 0 : dt, cam); R.end(); this.sky.dome.material.uniforms.uGain.value = 1 + this.warp * 2.2 - this.view.vis * .55 + (forge ? forge.V.flash * 2.4 : 0);
     this.composer.render(dt); this.adapt(dt); this.ui.tick(dt);
     if (S && this.mode !== 'menu') { this.saveT = (this.saveT || 0) + dt; if (this.saveT > 6 && this.store.dirty) { this.saveT = 0; this.store.save(); } this.checkMission(); this.checkAch(dt); }
   }
