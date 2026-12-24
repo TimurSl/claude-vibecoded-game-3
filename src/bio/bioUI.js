@@ -51,6 +51,7 @@ export class BioUI {
   goals() { this.tabs(); }
   card() { if (this.b.sel != null && this.tab !== 'obj') { this.tab = 'obj'; this.tabs(); } else { this.key = ''; this.render(); } }
   tick(dt) {
+    if (this.b.camp.on) return;
     this.t = (this.t || 0) - dt; const b = this.b, s = b.hover; if (s != null && b.tool === 'look' && !b.ctl) { this.eTip.hidden = false; const [a, c] = this.tip(s), k = a + c; if (k !== this.tk) { this.tk = k; fill(this.eTip, h('b', a), h('span', c)); } const z = this.g.pf.p.gfx.ui; this.eTip.style.transform = `translate(${b.p.x / z + 16}px, ${b.p.y / z + 14}px)`; } else if (!this.eTip.hidden) { this.eTip.hidden = true; this.tk = ''; } if (this.t > 0) return; this.t = .3; this.clock(); if (b.e === 'civ' && !b.U.stepY) this.sync(); this.render();
   }
   tip(s) { const b = this.b, U = b.U; if (b.e === 'soup') return s.seq ? [s.act > .22 ? 'Рибозим' : 'Цепь', `${s.seq.length} букв`] : s.in ? ['Пузырёк', `поколение ${s.gen}, цепей ${s.in.length}`] : ['Пептид', s.q.map(i => AMINO[i][2]).join('–')]; if (b.e === 'cells') return [KINDS[kind(s)][0], `поколение ${s.gen}`]; if (b.e === 'civ') { if (!U.land[s]) return ['Океан', '']; const o = U.own[s]; return o < 0 ? ['Ничья земля', `${round(U.temp(s))} °C`] : [U.c[o].name, ppl(U.P[s]) + ' чел.']; } return [s.sp.name, `${kg(s.p.M * U.grow(s))}, ${WANT[s.want] || ''}`]; }
