@@ -14,7 +14,7 @@ function state() {
 }
 function create() {
   const s = state();
-  win = new BrowserWindow({ x: s.x, y: s.y, width: s.width, height: s.height, minWidth: 900, minHeight: 600, show: false, backgroundColor: '#05070f', title: 'Нуклеосинтез', icon: path.join(__dirname, 'icon.png'), autoHideMenuBar: true, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
+  win = new BrowserWindow({ x: s.x, y: s.y, width: s.width, height: s.height, minWidth: 900, minHeight: 600, show: false, backgroundColor: '#0a0814', title: 'Нуклеосинтез', icon: path.join(__dirname, 'icon.png'), autoHideMenuBar: true, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } });
   if (s.max) win.maximize(); if (s.full) win.setFullScreen(true);
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', (e, url) => { if (url !== win.webContents.getURL()) e.preventDefault(); });

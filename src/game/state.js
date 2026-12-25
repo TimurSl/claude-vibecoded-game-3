@@ -5,7 +5,7 @@ import { valences } from '../core/valence.js';
 const KEY = n => 'nucleosynthesis-save-' + n;
 export const SLOTS = [1, 2, 3];
 export const fresh = (sandbox = false) => ({
-  v: 3, sandbox, saved: 0, time: 0, region: 'orion', atoms: {}, mols: {}, seenEl: {}, seenMol: {}, seenRx: {}, seenNuc: {}, phases: {}, flags: {}, mission: 0,
+  v: 4, sandbox, kv: 0, up: {}, own: {}, look: { eyes: 0, hats: 0, skin: '', cham: '', toys: [] }, ch: {}, ord: [], cnt: {}, pin: [], ducks: {}, saved: 0, time: 0, region: 'orion', atoms: {}, mols: {}, seenEl: {}, seenMol: {}, seenRx: {}, seenNuc: {}, phases: {}, flags: {}, mission: 0,
   unlock: sandbox ? { lab: 1, cond: 3, spark: 1, laser: 1, neutron: 1, accel: 1, time: 1, regions: ['orion', 'cloud', 'disk', 'planetary', 'snr', 'kilonova'] } : { lab: 0, cond: 0, spark: 0, laser: 0, neutron: 0, accel: 0, time: 0, regions: ['orion'] },
   stats: { got: 0, bonds: 0, reactions: 0, fusions: 0, decays: 0, MeV: 0 },
 });
@@ -16,7 +16,11 @@ export class Store {
     if (!t) return null; const s = JSON.parse(t), f = fresh(s.sandbox); if (!s.atoms || !s.stats || !s.unlock) return null;
     if (s.v === 1 && s.mission >= 15) s.mission++;           // во второй версии после железного предела появилось задание о кузнице
     if (s.v < 3 && s.mission >= 20) s.mission++;             // в третьей версии перед последним заданием появилось «Древо жизни»
-    return { ...f, ...s, v: 3, unlock: { ...f.unlock, ...s.unlock }, stats: { ...f.stats, ...s.stats } };
+    if (s.v < 4) {                                            // в четвёртой «Древо жизни» ушло в отдельную игру, а награда за него досталась соседнему заданию
+      if (s.mission > 20) s.mission--; else if (s.mission === 20) for (const [k, n] of [['43-98', 2], ['61-145', 2], ['84-209', 2], ['85-210', 2], ['87-223', 2]]) s.atoms[k] = (s.atoms[k] || 0) + n;
+      s.kv = 20 + s.mission * 15; s.look = f.look; s.cnt = { got: s.stats.got || 0, bond: s.stats.bonds || 0 };
+    }
+    return { ...f, ...s, v: 4, look: { ...f.look, ...s.look }, unlock: { ...f.unlock, ...s.unlock }, stats: { ...f.stats, ...s.stats } };
   }
   save() { if (this.ghost) return; this.s.saved = Date.now(); try { localStorage.setItem(KEY(this.slot), JSON.stringify(this.s)); } catch { /* хранилище недоступно: играем без сохранения */ } this.dirty = false; }
   erase(slot) { try { localStorage.removeItem(KEY(slot)); } catch { /* пусто */ } }

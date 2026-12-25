@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { SP, SP_COL, layers } from './stellar.js';
 import { visualRadius, NC, G0 } from './universe.js';
 import { blackbody } from '../core/thermo.js';
+import { duck } from '../render/props.js';
 
 const { min, max, sqrt, cbrt, log10, sin, cos, exp } = Math, clamp = (x, a, b) => min(b, max(a, x));
 const rgb = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
@@ -23,7 +24,7 @@ void main(){
   vec3 p = ro + rd*t0; bool cut = false; float r = 1.;
   if (uCut > .5) { vec3 q = uCutM*p, d = uCutM*rd; if (q.x > 0. && q.z > 0.) { float tx = d.x < 0. ? -q.x/d.x : 1e9, tz = d.z < 0. ? -q.z/d.z : 1e9, t = min(tx, tz); if (t0 + t > t1) discard; p += rd*t; r = length(p); cut = true; } }
   if (cut) {
-    vec3 col = vec3(.1); float prev = 0.; for (int i=0;i<8;i++) { if (i >= uN) break; if (r <= uLay[i].w + 1e-4) { float k = clamp((r-prev)/max(1e-3, uLay[i].w-prev), 0., 1.); float w = fb(p*vec3(9.,9.,9.)/max(.25, uLay[i].w) + vec3(0., 0., uTime*.25*(.2+uHot[i]))); vec3 b0 = pow(uLay[i].rgb, vec3(1.75)); col = b0*(.30+.55*w) + uHot[i]*(vec3(1.,.82,.55)*.75 + b0*.5)*(.65 + .5*sin(uTime*2.6 - r*26.)*.25 + w*.5); col *= .82 + .3*k; float edge = smoothstep(.016, .0, uLay[i].w - r); col = mix(col, vec3(1.,.95,.85), edge*.38); break; } prev = uLay[i].w; }
+    vec3 col = vec3(.1); float prev = 0., eps = min(.05, fwidth(r)*1.6); for (int i=0;i<8;i++) { if (i >= uN) break; if (r <= uLay[i].w + 1e-4) { float k = clamp((r-prev)/max(1e-3, uLay[i].w-prev), 0., 1.); float w = fb(p*vec3(9.,9.,9.)/max(.25, uLay[i].w) + vec3(0., 0., uTime*.25*(.2+uHot[i]))); vec3 b0 = pow(uLay[i].rgb, vec3(1.75)); col = b0*(.30+.55*w) + uHot[i]*(vec3(1.,.82,.55)*.75 + b0*.5)*(.65 + .5*sin(uTime*2.6 - r*26.)*.25 + w*.5); col *= .82 + .3*k; float edge = smoothstep(max(.016, eps), .0, uLay[i].w - r); col = mix(col, vec3(1.,.95,.85), edge*.38); break; } prev = uLay[i].w; }
     gl_FragColor = vec4(col*.78, 1.); return;
   }
   vec3 N = normalize(p), q = rotY(N, uTime*uSpin); float mu = max(0., dot(N, -rd)); vec3 col;
@@ -41,15 +42,15 @@ void main(){
 const HOLE_F = /* glsl */`
 precision highp float; varying vec3 vO; uniform vec3 uCam; uniform float uTime, uAcc, uFlash; uniform samplerCube uSky; uniform mat3 uAx; ${NOISE}
 void main(){                                             // луч в метрике Шварцшильда: d²x/dλ² = −1.5·h²·x/r⁵, радиус горизонта 1/8 объёма
-  float rs = .125; vec3 rd = normalize(vO - uCam), p = uCam; float b = dot(p, rd), D = b*b - dot(p,p) + 1.; if (D < 0.) discard; p += rd*max(0., -b - sqrt(D)); vec3 v = rd; float imp = length(cross(p, rd)); vec3 hv = cross(p, v); float h2 = dot(hv, hv); vec3 acc = vec3(0.); float al = 1.; bool in_ = false;
+  float rs = .125; vec3 rd = normalize(vO - uCam), p = uCam; float b = dot(p, rd), D = b*b - dot(p,p) + 1., fw = fwidth(sqrt(max(0., 1. - D)))*.9; if (D < 0.) discard; p += rd*max(0., -b - sqrt(D)); vec3 v = rd; float imp = length(cross(p, rd)); vec3 hv = cross(p, v); float h2 = dot(hv, hv); vec3 acc = vec3(0.); float al = 1.; bool in_ = false;
   for (int i=0;i<130;i++) { float r = length(p); if (r < rs) { in_ = true; break; } if (r > 1.02 && dot(p, v) > 0.) break; float dt = clamp((r-rs)*.11, .0035, .06); vec3 a = -1.5*rs*h2*p/pow(r, 5.); v += a*dt; vec3 n = p + v*dt; vec3 A = uAx*p, B = uAx*n;
     if (A.y*B.y < 0.) { float k = A.y/(A.y-B.y); vec3 q = mix(A, B, k); float R = length(q); if (R > rs*2.7 && R < .80) { float x = (R-rs*2.7)/(.80-rs*2.7), ph = atan(q.z, q.x), om = 1.6/pow(R/rs, 1.5)*8.; float tex = fb(vec3(R*22., (ph+uTime*om*.35)*1.6, 1.)) ; tex = mix(tex, fb(vec3(R*46., sin(ph+uTime*om*.35)*3., cos(ph+uTime*om*.35)*3.)), .5); vec3 tang = normalize(vec3(-q.z, 0., q.x)); float dop = 1. + .62*dot(tang, normalize(uAx*v))*-1./sqrt(max(1.,R/rs*.5)); float I = pow(1.-x, 1.7)*(.35+1.35*tex)*pow(max(.1,dop), 3.)*uAcc; vec3 cc = mix(vec3(1.,.42,.14), vec3(1.,.93,.86), clamp(pow(1.-x,2.)*dop, 0., 1.)); float o = clamp(I*1.1, 0., .92)*smoothstep(0.,.05,x)*smoothstep(1.,.8,x); acc += al*cc*I*1.9*smoothstep(0.,.05,x)*smoothstep(1.,.8,x); al *= 1.-o; } } p = n; }
-  acc /= 1. + .95*max(acc.r, max(acc.g, acc.b)); vec3 bg = in_ ? vec3(0.) : textureCube(uSky, normalize(v)).rgb; float edge = smoothstep(.66, .36, imp); vec3 col = acc + al*bg + vec3(1.,.8,.5)*uFlash*exp(-imp*3.); float alpha = in_ ? 1. : max(edge, clamp(dot(acc, vec3(.4)), 0., 1.)); gl_FragColor = vec4(col, alpha);
+  acc /= 1. + .95*max(acc.r, max(acc.g, acc.b)); vec3 bg = in_ ? vec3(0.) : textureCube(uSky, normalize(v)).rgb; float edge = smoothstep(.66, .36, imp); vec3 col = acc + al*bg + vec3(1.,.8,.5)*uFlash*exp(-imp*3.); float wr = clamp(fw, .0035, .03); col += vec3(1.,.86,.66)*.5*exp(-pow((imp-.3265)/wr, 2.))*al*min(1., uAcc); float alpha = in_ ? 1. : max(edge, clamp(dot(acc, vec3(.4)), 0., 1.)); gl_FragColor = vec4(col, alpha);
 }`;
 const OBJ_V = 'varying vec3 vO; void main(){ vO = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }';
 
 // Шестнадцать готовых клубков газа в одной текстуре: шум считается один раз, а не для каждой точки кадра.
-function puffs() {
+export function puffs() {
   const S = 512, q = S / 4, d = new Uint8Array(S * S * 4), h = (x, y, s) => { const v = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); }, n = (x, y, s) => { const a = Math.floor(x), b = Math.floor(y), f = x - a, g = y - b, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (h(a, b, s) * (1 - u) + h(a + 1, b, s) * u) * (1 - v) + (h(a, b + 1, s) * (1 - u) + h(a + 1, b + 1, s) * u) * v; }, fb = (x, y, s) => { let r = 0, a = .5; for (let i = 0; i < 5; i++) { r += a * n(x, y, s + i); x = x * 2.03 + 1.7; y = y * 2.03 + 9.2; a *= .5; } return r; };
   for (let k = 0; k < 16; k++) for (let j = 0; j < q; j++) for (let i = 0; i < q; i++) { const x = (i + .5) / q * 2 - 1, y = (j + .5) / q * 2 - 1, r = Math.hypot(x, y), w = fb(x * 1.9 + 5, y * 1.9 + 5, k * 13), v = fb(x * 1.7 + w * 1.5 + 9, y * 1.7 + w * 1.5 + 9, k * 7 + 3), a = r < 1 ? (1 - r) ** 1.7 * (.16 + 1.4 * v * v) : 0, o = ((Math.floor(k / 4) * q + j) * S + (k % 4) * q + i) * 4; d[o] = min(255, a * 255); d[o + 1] = min(255, exp(-r * r * 26) * 255); d[o + 3] = 255; }
   const t = new THREE.DataTexture(d, S, S); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
@@ -99,9 +100,10 @@ export class ForgeView {
   }
   draw(dt, cam, alpha, st) {
     const U = this.U, R = this.R; this.time += dt; this.tk = (this.tk || 0) + 1; this.gasDraw(alpha); this.flash = max(0, this.flash - dt * .9); this.grid.visible = this.gridOn; if (this.gridOn && this.tk % 3 === 0) this.updateGrid(); this.trails.visible = this.trailsOn;
-    let a = 0, b = 0, c = 0; const bright = U.stars.filter(s => s.L > 1e-4 && s.stage !== 'planet'); if (this.trailsOn) this.trailDraw();
+    let a = 0, b = 0, c = 0, dk = 0; const bright = U.stars.filter(s => s.L > 1e-4 && s.stage !== 'planet'); if (this.trailsOn) this.trailDraw();
     for (const s of U.stars) {
       const e = alpha / 30, x = s.x + s.vx * e, y = s.y + s.vy * e, z = s.z + s.vz * e; let vr = visualRadius(s); s.vr = s.vr ? s.vr + (vr - s.vr) * min(1, dt * 3) : vr * .3; vr = s.vr; const sel = st.sel === s;
+      if (s.duck) { this.dks ||= []; const m = this.dks[dk] ||= (() => { const d = duck(R); this.g.add(d); return d; })(); dk++; m.visible = true; m.position.set(x, y, z); m.scale.setScalar(1.5); m.rotation.set(Math.sin(this.time + s.id) * .3, this.time * .7 + s.id, Math.cos(this.time * .8) * .25); s.vr = 1.2; continue; }
       if (s.stage === 'bh') { const m = this.hole(b++), u = m.material.uniforms, K = vr * 8; m.visible = true; m.position.set(x, y, z); m.scale.setScalar(K); u.uCam.value.copy(cam.position).sub(m.position).divideScalar(K); u.uTime.value = this.time; s.disk = (s.disk ?? .25) + (clamp(.18 + (s.acc || 0) * 3.5, .18, 1.5) - (s.disk ?? .25)) * min(1, dt); u.uAcc.value = s.disk; u.uFlash.value = s.flash; const t = .10 + (s.id % 5) * .07, p = s.id * 1.7, ay = new THREE.Vector3(sin(t) * cos(p), cos(t), sin(t) * sin(p)), ax = new THREE.Vector3(1, 0, 0).addScaledVector(ay, -ay.x).normalize(), az = new THREE.Vector3().crossVectors(ax, ay); u.uAx.value.set(ax.x, ax.y, ax.z, ay.x, ay.y, ay.z, az.x, az.y, az.z); continue; }
       const m = this.star(a++), u = m.material.uniforms, bb = blackbody(clamp(s.T, 1400, 38000)), K = vr; m.visible = true; m.position.set(x, y, z); m.scale.setScalar(K); u.uCam.value.copy(cam.position).sub(m.position).divideScalar(K); u.uCol.value.set(bb[0] ** 2.2, bb[1] ** 2.1, bb[2] ** 2.6); u.uTime.value = this.time; u.uSeed.value = s.id * 3.7 % 50; u.uFlash.value = s.flash * .5;
       const kind = s.stage === 'planet' ? 1 : s.stage === 'bd' ? 2 : s.stage === 'wd' || s.stage === 'ns' ? 3 : 0; u.uKind.value = kind; u.uCells.value = kind === 1 ? (s.m > 3e-5 ? 1 : 0) : clamp(13 / cbrt(max(1, s.R)), 2.6, 13); u.uSpin.value = s.stage === 'ns' ? 4 : clamp(s.spin * .12, .03, .8); const lum = clamp(.72 + .09 * log10(max(1e-3, s.L)), .45, 1.15); u.uGain.value = kind === 3 ? 1.3 : lum;
@@ -111,7 +113,7 @@ export class ForgeView {
       if (s.stage === 'proto' || (s.acc || 0) > .15) { const n = 26, w = clamp(s.acc || 0, .3, 1.4); for (let i = 0; i < n; i++) { const q = i * 2.4 + this.time * (1.6 - i / n), d = vr * (1.5 + 2.2 * i / n); R.point(x + cos(q) * d, y + sin(q * 2 + i) * .06 * d, z + sin(q) * d, .22, .75 * w, .36 * w, .14 * w); } }
       if (s.stage === 'ns') { const ax = new THREE.Vector3(sin(this.time * min(9, s.spin) + s.id) * .55, 1, cos(this.time * min(9, s.spin) + s.id) * .55).normalize(); for (const g of [1, -1]) { const m2 = this.cone(c++); m2.visible = true; m2.position.set(x, y, z); m2.scale.set(2.1, 24, 2.1); m2.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), ax.clone().multiplyScalar(g)); m2.material.uniforms.uA.value = .8; } }
     }
-    for (; a < this.pool.length; a++) this.pool[a].visible = false; for (; b < this.holes.length; b++) this.holes[b].visible = false; for (; c < this.cones.length; c++) this.cones[c].visible = false;
+    for (; dk < (this.dks?.length || 0); dk++) this.dks[dk].visible = false; for (; a < this.pool.length; a++) this.pool[a].visible = false; for (; b < this.holes.length; b++) this.holes[b].visible = false; for (; c < this.cones.length; c++) this.cones[c].visible = false;
     for (const s of this.shells) { s.t += st.run ? dt * st.speed : 0; const e = s.t / s.T; s.m.scale.setScalar(1 + s.v * s.t * (1 - .12 * s.t)); s.m.material.uniforms.uA.value = (1 - e) ** 1.6 * 1.2; s.m.material.uniforms.uT.value = s.t; } this.shells = this.shells.filter(s => { if (s.t < s.T) return true; this.g.remove(s.m); s.m.material.dispose(); return false; });
     if (st.tip) { const t = st.tip, n = 44; for (let i = 0; i < n; i++) { const q = i / n * 6.2832 + this.time * .5; R.point(t.x + cos(q) * t.r, t.y, t.z + sin(q) * t.r, .16, ...t.c); } if (t.beam) for (let i = 0; i < 60; i++) { const k = ((i * .618 + this.time * (t.beam > 0 ? -.9 : .9)) % 1 + 1) % 1, q = i * 2.4, u = 1 - 2 * ((i * .37) % 1), d = k * t.r * 2.4, w = sqrt(1 - u * u); R.point(t.x + cos(q) * w * d, t.y + u * d, t.z + sin(q) * w * d, .22, t.c[0] * (1 - k), t.c[1] * (1 - k), t.c[2] * (1 - k)); } if (t.to) R.tube(t.x, t.y, t.z, t.to.x, t.to.y, t.to.z, .14, t.c, t.c, 3); }
   }

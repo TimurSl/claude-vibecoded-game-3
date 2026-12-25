@@ -1,27 +1,41 @@
 // Пакетная отрисовка: все атомы, связи, подписи и искры кадра уходят на видеокарту несколькими вызовами.
 import * as THREE from 'three';
-import { EL, isMetal } from '../core/data.js';
+import { EL, ISOTOPES, isMetal } from '../core/data.js';
 
-const LIGHT = /* glsl */`
-uniform samplerCube uSky; uniform vec3 uLDir, uLCol; uniform vec3 uHeat;
-vec3 shade(vec3 c, vec3 N, vec3 V, float metal, float flash, float heat, float sel) {
-  vec3 L = normalize((viewMatrix * vec4(uLDir, 0.)).xyz), H = normalize(L + V);
-  float nl = max(0., dot(N, L)), wrap = max(0., (dot(N, L) + .45) / 1.45), nv = max(0., dot(N, V)), fr = pow(1. - nv, 4.);
-  vec3 Nw = (vec4(N, 0.) * viewMatrix).xyz, Rw = (vec4(reflect(-V, N), 0.) * viewMatrix).xyz;
-  vec3 amb = textureLod(uSky, Nw, 7.).rgb, env = textureLod(uSky, Rw, mix(2.5, 4., 1. - metal)).rgb;
-  vec3 dif = c * (uLCol * (wrap * .74 + nl * .30) + amb * 1.4 + .13) * mix(1., .66, metal);
-  vec3 spc = uLCol * (pow(max(0., dot(N, H)), 70.) * .85 + pow(max(0., dot(N, H)), 14.) * .10) * mix(vec3(1.), c * 1.5, metal);
-  vec3 rfl = env * mix(vec3(.05 + .7 * fr), c * (.75 + .5 * fr), metal) * 1.7;
-  vec3 rim = mix(c, vec3(1.), .35) * fr * .35;
-  vec3 o = dif + spc + rfl + rim + uHeat * heat * (.35 + .65 * nv) + mix(c, vec3(1.), .5) * flash * (.35 + .9 * fr);
-  return o + vec3(1., .78, .32) * sel * smoothstep(.45, .95, 1. - nv) * 1.5;
+// Пять материалов: 0 — глянцевый неметалл, 1 — металл, 2 — стекло (благородные газы), 3 — радиоактивный металл, 4 — матовая пластмасса.
+// В тумане металлу нечего отражать, поэтому к небу добавлен свет невидимой студии: мягкая лампа сверху и полоса сбоку.
+export const LIGHT = /* glsl */`
+uniform samplerCube uSky; uniform vec3 uLDir, uLCol; uniform vec3 uHeat; uniform float uTime, uSkin;
+float hs(vec3 p){ p = fract(p*vec3(.1031,.1030,.0973)); p += dot(p, p.yxz+33.33); return fract((p.x+p.y)*p.z); }
+float ns(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),f.x),mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),f.x),f.y),mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),f.x),mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),f.x),f.y),f.z); }
+vec3 studio(vec3 r){ return vec3(.50,.56,.66)*smoothstep(-.15,1.,r.y)*.55 + vec3(1.,.97,.9)*smoothstep(.86,.985,dot(r, vec3(-.52,.62,.587)))*1.5 + vec3(.55,.7,1.)*smoothstep(.93,.99,dot(r, vec3(.83,.05,.555)))*.9 + vec3(.05,.05,.07); }
+vec3 shade(vec3 c, vec3 N, vec3 V, float mt, float flash, float heat, float sel, vec3 O) {
+  int m = int(mt + .5); if (m > 9) m -= 10; else if (uSkin > .5 && m < 4) m = uSkin < 1.5 ? 4 : uSkin < 2.5 ? 1 : 2;      // от 10 — предметы, на них шкурки атомов не действуют
+  vec3 L = normalize((viewMatrix * vec4(uLDir, 0.)).xyz); float nv = max(0., dot(N, V)), fr = pow(1. - nv, 4.);
+  if (m == 1 || m == 3) { float g = ns(vec3(O.y*46., O.x*3., O.z*3.)) - .5, q = ns(O*7.) - .5; N = normalize(N + (g*.10 + q*.05)*vec3(.6,1.,.3)); }
+  vec3 H = normalize(L + V); float nl = max(0., dot(N, L)), wrap = max(0., (dot(N, L) + .5) / 1.5), nh = max(0., dot(N, H));
+  vec3 Nw = (vec4(N, 0.) * viewMatrix).xyz, Rw = (vec4(reflect(-V, N), 0.) * viewMatrix).xyz, amb = textureLod(uSky, Nw, 7.).rgb, o;
+  if (m == 1 || m == 3) {
+    vec3 F = mix(c*1.25 + .06, vec3(1.), fr*.65), env = textureLod(uSky, Rw, 3.).rgb*2.3 + studio(Rw)*.95;
+    o = c*(uLCol*nl*.34 + amb*.7 + .05) + env*F + uLCol*F*(pow(nh, 60.)*1.3 + pow(nh, 10.)*.22);
+    if (m == 3) { float v = 1. - abs(ns(O*4.3 + vec3(0., uTime*.13, 0.))*2. - 1.), p = .65 + .35*sin(uTime*2.2 + O.x*3.); o = o*.75 + vec3(.32,1.,.25)*(pow(v, 9.)*1.5*p + fr*.30); }
+  } else if (m == 2) {
+    vec3 T = (vec4(refract(-V, N, .80), 0.) * viewMatrix).xyz, bg = textureLod(uSky, T, 1.5).rgb; float a = fr*6.28*1.4 + O.y*1.2 + uTime*.25; vec3 film = .5 + .5*cos(a + vec3(0.,2.1,4.2));
+    o = bg*1.1*mix(vec3(1.), c*1.4, .45) + c*(.10 + .34*wrap*uLCol) + (textureLod(uSky, Rw, 2.).rgb*1.5 + studio(Rw)*.8)*(.05 + .8*fr) + film*pow(1.-nv, 2.2)*.42 + uLCol*pow(nh, 190.)*2.2 + c*pow(nv, 6.)*.16;
+  } else if (m == 4) { o = c*(uLCol*(wrap*.95) + amb*1.6 + .20) + c*fr*.25 + uLCol*pow(nh, 9.)*.06; o *= .94 + .12*ns(O*11.); }
+  else {
+    vec3 deep = c*c*(3.-2.*c); float tw = smoothstep(-.35,.25,dot(N,L))*smoothstep(.65,.05,dot(N,L));
+    o = mix(deep, c, wrap)*(uLCol*(wrap*.72 + nl*.34) + amb*1.5 + .11) + deep*tw*.30*uLCol + c*pow(nv, 3.)*.05 + (textureLod(uSky, Rw, 2.2).rgb*1.8 + studio(Rw))*(.035 + .62*fr) + uLCol*(pow(nh, 240.)*1.9 + pow(nh, 26.)*.13) + mix(c, vec3(1.), .4)*fr*.22;
+  }
+  o += uHeat*heat*(.35 + .65*nv) + mix(c, vec3(1.), .5)*flash*(.35 + .9*fr);
+  return o + vec3(1., .78, .32)*sel*smoothstep(.45, .95, 1. - nv)*1.5;
 }`;
 const ATOM_V = /* glsl */`
-attribute vec4 iPos; attribute vec3 iCol; attribute vec4 iPar; varying vec3 vN, vP, vC; varying vec4 vPar;
-void main(){ vec4 mv = viewMatrix * vec4(iPos.xyz + position * iPos.w, 1.); vN = normalize((viewMatrix * vec4(position, 0.)).xyz); vP = mv.xyz; vC = iCol; vPar = iPar; gl_Position = projectionMatrix * mv; }`;
+attribute vec4 iPos; attribute vec3 iCol; attribute vec4 iPar; varying vec3 vN, vP, vC, vO; varying vec4 vPar;
+void main(){ vO = position; vec4 mv = viewMatrix * vec4(iPos.xyz + position * iPos.w, 1.); vN = normalize((viewMatrix * vec4(position, 0.)).xyz); vP = mv.xyz; vC = iCol; vPar = iPar; gl_Position = projectionMatrix * mv; }`;
 const ATOM_F = /* glsl */`
-varying vec3 vN, vP, vC; varying vec4 vPar; ${LIGHT}
-void main(){ gl_FragColor = vec4(shade(vC, normalize(vN), normalize(-vP), vPar.z, vPar.x, vPar.y, vPar.w), 1.); }`;
+varying vec3 vN, vP, vC, vO; varying vec4 vPar; ${LIGHT}
+void main(){ gl_FragColor = vec4(shade(vC, normalize(vN), normalize(-vP), vPar.z, vPar.x, vPar.y, vPar.w, vO), 1.); }`;
 const TUBE_V = /* glsl */`
 attribute vec4 iA; attribute vec4 iB; attribute vec3 iCa, iCb; varying vec3 vN, vP, vCa, vCb; varying float vT, vStyle, vLen;
 void main(){ vec3 a = iA.xyz, b = iB.xyz, d = b - a; float L = length(d); d /= max(L, 1e-4);
@@ -29,14 +43,16 @@ void main(){ vec3 a = iA.xyz, b = iB.xyz, d = b - a; float L = length(d); d /= m
   vec3 n = u * position.x + w * position.z; vec3 p = a + d * (position.y * L) + n * iA.w;
   vec4 mv = viewMatrix * vec4(p, 1.); vN = (viewMatrix * vec4(n, 0.)).xyz; vP = mv.xyz; vT = position.y; vLen = L; vCa = iCa; vCb = iCb; vStyle = iB.w; gl_Position = projectionMatrix * mv; }`;
 const TUBE_F = /* glsl */`
-varying vec3 vN, vP, vCa, vCb; varying float vT, vStyle, vLen; uniform float uTime; ${LIGHT}
+varying vec3 vN, vP, vCa, vCb; varying float vT, vStyle, vLen; ${LIGHT}
 void main(){ int s = int(vStyle + .5); vec3 c = vT < .5 ? vCa : vCb;
   if (s == 4) { gl_FragColor = vec4(mix(vCa, vCb, vT), 1.); return; }
   if (s == 3) { if (fract(vT * vLen * 2.2 - uTime * 1.6) > .55) discard; gl_FragColor = vec4(c * 1.6, 1.); return; }
   if (s == 1 && fract(vT * vLen * 2.6) > .62) discard;
   if (s == 2 && fract(vT * vLen * 3.4) > .55) discard;
   if (s == 1) c = mix(vCa, vCb, smoothstep(.1, .9, vT)) * 1.15;
-  gl_FragColor = vec4(shade(c, normalize(vN), normalize(-vP), .0, 0., 0., 0.), 1.); }`;
+  float e = min(vT, 1.-vT)*vLen, ao = smoothstep(.0, .42, e); vec3 o = shade(c, normalize(vN), normalize(-vP), 0., 0., 0., 0., vec3(vT*3., vN.xy))*(.42 + .58*ao);
+  if (s == 0) { float g = abs(fract(vT*.5 + vLen*3.7 - uTime*.42) - .5)*2.; o += mix(vCa, vCb, vT)*smoothstep(.94, 1., g)*1.1 + vec3(.5,.7,1.)*smoothstep(.965, 1., g)*.7; }
+  gl_FragColor = vec4(o, 1.); }`;
 
 const col = new THREE.Color(), COL = [];
 export function elementColor(z) {          // цвета CPK/Jmol, слегка поднятые для тёмного неба
@@ -47,6 +63,9 @@ export function elementColor(z) {          // цвета CPK/Jmol, слегка 
   }
   return COL[z];
 }
+// Из чего сделан шарик: стекло у благородных газов, свечение у тех, у кого нет ни одного стабильного изотопа
+const MAT = [];
+export function material(z) { if (!z) return 4; return MAT[z] ??= EL[z].g === 18 ? 2 : !ISOTOPES[z].some(i => !i.t) ? 3 : isMetal(z) ? 1 : 0; }
 export const cssColor = z => { const c = elementColor(z), s = v => Math.round(255 * Math.min(1, v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055)); return `rgb(${c.map(s).join(',')})`; };
 
 class Batch {
@@ -74,10 +93,10 @@ function atlas() {
 
 export class Renderer3D {
   constructor(scene, skyTex) {
-    this.uni = { uSky: { value: skyTex }, uLDir: { value: new THREE.Vector3(-.5, .6, .4).normalize() }, uLCol: { value: new THREE.Vector3(1, .9, .85) }, uHeat: { value: new THREE.Vector3() }, uTime: { value: 0 } };
+    this.uni = { uSky: { value: skyTex }, uLDir: { value: new THREE.Vector3(-.5, .6, .4).normalize() }, uLCol: { value: new THREE.Vector3(1, .9, .85) }, uHeat: { value: new THREE.Vector3() }, uTime: { value: 0 }, uSkin: { value: 0 } };
     const mat = (v, f, o = {}) => new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, uniforms: this.uni, ...o });
     const am = mat(ATOM_V, ATOM_F);
-    this.atoms = new Batch(scene, new THREE.SphereGeometry(1, 28, 18), am, { iPos: 4, iCol: 3, iPar: 4 }, 1800);
+    this.atoms = new Batch(scene, new THREE.SphereGeometry(1, 34, 24), am, { iPos: 4, iCol: 3, iPar: 4 }, 1800);
     this.nuc = new Batch(scene, new THREE.IcosahedronGeometry(1, 2), am, { iPos: 4, iCol: 3, iPar: 4 }, 9000);
     this.tubes = new Batch(scene, new THREE.CylinderGeometry(1, 1, 1, 10, 1, true).translate(0, .5, 0), mat(TUBE_V, TUBE_F), { iA: 4, iB: 4, iCa: 3, iCb: 3 }, 2600);
     const quad = new THREE.PlaneGeometry(2, 2);
@@ -87,6 +106,16 @@ export class Renderer3D {
         void main(){ vW = step(999., iLab.x); float cell = iLab.x - vW*1000.; vec4 mv = viewMatrix * vec4(iPos.xyz, 1.); vec3 f = normalize(-mv.xyz), rt = normalize(cross(vec3(0.,1.,0.), f)), up = cross(f, rt); vec2 o = (position.xy * iLab.y + iLab.zw) * iPos.w; mv.xyz += f * iPos.w * 1.03 + rt * o.x + up * o.y; float s = 1./${GRID}.; vec2 c = vec2(mod(cell, ${GRID}.), floor(cell/${GRID}.+.001)); vU = vec2((c.x + uv.x) * s, 1. - (c.y + 1. - uv.y) * s); vA = smoothstep(75., 30., -mv.z); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: 'varying vec2 vU; varying float vA, vW; uniform sampler2D uMap; void main(){ vec4 t = texture2D(uMap, vU); if (t.a < .02) discard; gl_FragColor = vec4(mix(t.rgb, vec3(.92,.95,1.), vW), t.a * vA * .95); }',
     }), { iPos: 4, iLab: 4 }, 2200);
+    // Глазки: следят за курсором, моргают, а веки зависят от характера элемента
+    this.eyes = new Batch(scene, quad, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { uTime: this.uni.uTime },
+      vertexShader: 'attribute vec4 iPos; attribute vec4 iEye; varying vec2 vU; varying vec4 vE; varying float vA; void main(){ vec4 mv = viewMatrix*vec4(iPos.xyz,1.); vec3 f = normalize(-mv.xyz), rt = normalize(cross(vec3(0.,1.,0.), f)), up = cross(f, rt); mv.xyz += f*iPos.w*1.02 + (rt*position.x*.82 + up*(position.y*.60 + .20))*iPos.w; vU = position.xy*vec2(.82,.60)/.60; vE = iEye; vA = smoothstep(60., 30., -mv.z); gl_Position = projectionMatrix*mv; }',
+      fragmentShader: `varying vec2 vU; varying vec4 vE; varying float vA; uniform float uTime;
+        void main(){ float sd = sign(vU.x); vec2 p = vec2(abs(vU.x) - .56, vU.y); float mood = vE.z, ph = vE.w, bl = step(.97, fract(uTime*.23 + ph)) ; float big = mood > 2.5 ? .54 : .47; float r = length(p); if (r > big) discard;
+          vec2 g = vec2(vE.x*sd, vE.y)*.20; if (mood > .5 && mood < 1.5) g += vec2(-.06*sd*sd, .0); float pu = mood > 2.5 ? .15 : .21; vec3 c = mix(vec3(.05,.05,.09), vec3(.97,.97,1.), smoothstep(pu, pu+.03, length(p - g))); c = mix(vec3(1.), c, smoothstep(.055, .085, length(p - g - vec2(-.07*sd,.09)))); c = mix(vec3(.10,.10,.16), c, smoothstep(big, big-.06, r));
+          float lid = mood < .5 ? .62 : mood < 1.5 ? .02 : mood < 2.5 ? .12 + p.x*.75 : .9; if (bl > .5) lid = -.42; if (p.y > lid) c = mix(vec3(.13,.13,.20), vec3(.30,.30,.42), smoothstep(lid+.10, lid, p.y));
+          gl_FragColor = vec4(c, vA*smoothstep(big, big-.03, r)); }`,
+    }), { iPos: 4, iEye: 4 }, 600);
     this.halos = new Batch(scene, quad, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: 'attribute vec4 iPos; attribute vec3 iCol; varying vec2 vU; varying vec3 vC; void main(){ vec4 mv = viewMatrix * vec4(iPos.xyz,1.); mv.xy += position.xy*iPos.w; vU = position.xy; vC = iCol; gl_Position = projectionMatrix*mv; }',
@@ -102,20 +131,23 @@ export class Renderer3D {
     });
     this.ps = new THREE.BufferAttribute(new Float32Array(this.pCap), 1).setUsage(THREE.DynamicDrawUsage); pg.setAttribute('aS', this.ps);
     this.points = new THREE.Points(pg, this.pm); this.points.frustumCulled = false; scene.add(this.points);
-    this.atoms.mesh.renderOrder = 1; this.tubes.mesh.renderOrder = 1; this.halos.mesh.renderOrder = 3; this.points.renderOrder = 4; this.labels.mesh.renderOrder = 2;
+    this.atoms.mesh.renderOrder = 1; this.tubes.mesh.renderOrder = 1; this.halos.mesh.renderOrder = 3; this.points.renderOrder = 4; this.labels.mesh.renderOrder = 2; this.eyes.mesh.renderOrder = 2; this.eyesOn = false; this.gaze = [0, 0];
   }
-  begin() { for (const b of [this.atoms, this.nuc, this.tubes, this.labels, this.halos]) b.n = 0; this.pN = 0; }
+  begin() { for (const b of [this.atoms, this.nuc, this.tubes, this.labels, this.eyes, this.halos]) b.n = 0; this.pN = 0; }
   end() {
-    for (const b of [this.atoms, this.nuc, this.tubes, this.labels, this.halos]) b.end();
+    for (const b of [this.atoms, this.nuc, this.tubes, this.labels, this.eyes, this.halos]) b.end();
     this.points.geometry.setDrawRange(0, this.pN); for (const a of [this.pp, this.pc, this.ps]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.pN * a.itemSize); a.needsUpdate = true; }
   }
   ball(b, x, y, z, r, c, flash = 0, heat = 0, metal = 0, sel = 0) {
     if (b.n >= b.cap) return; const i = b.n++, p = b.a.iPos.array, k = b.a.iCol.array, q = b.a.iPar.array;
     p[i * 4] = x; p[i * 4 + 1] = y; p[i * 4 + 2] = z; p[i * 4 + 3] = r; k[i * 3] = c[0]; k[i * 3 + 1] = c[1]; k[i * 3 + 2] = c[2]; q[i * 4] = flash; q[i * 4 + 1] = heat; q[i * 4 + 2] = metal; q[i * 4 + 3] = sel;
   }
-  atom(x, y, z, r, Z, flash, heat, sel) { this.ball(this.atoms, x, y, z, r, elementColor(Z), flash, heat, Z && isMetal(Z) ? 1 : 0, sel); }
-  nucleon(x, y, z, r, proton, flash) { this.ball(this.nuc, x, y, z, r, proton ? [.88, .16, .13] : [.42, .52, .70], flash, 0, 0, 0); }
+  atom(x, y, z, r, Z, flash, heat, sel) { this.ball(this.atoms, x, y, z, r, elementColor(Z), flash, heat, material(Z), sel); }
+  // Характер: благородные газы смотрят свысока, галогены злые, щелочные металлы в вечном восторге
+  face(x, y, z, r, Z, id) { const b = this.eyes; if (b.n >= b.cap) return; const i = b.n++ * 4, p = b.a.iPos.array, e = b.a.iEye.array, g = EL[Z]?.g; p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = r; e[i] = this.gaze[0]; e[i + 1] = this.gaze[1]; e[i + 2] = g === 18 ? 1 : g === 17 ? 2 : g === 1 && Z > 1 ? 3 : 0; e[i + 3] = (id * .618) % 1; }
+  nucleon(x, y, z, r, proton, flash) { this.ball(this.nuc, x, y, z, r, proton ? [.90, .13, .12] : [.34, .46, .74], flash, 0, 0, 0); }
   label(x, y, z, r, cell, size = .74, ox = 0, oy = 0) {
+    if (this.eyesOn && !ox && cell < 118) { size *= .62; oy = -.42; }
     const b = this.labels; if (b.n >= b.cap) return; const i = b.n++ * 4, p = b.a.iPos.array, l = b.a.iLab.array;
     p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = r; l[i] = cell; l[i + 1] = size; l[i + 2] = ox; l[i + 3] = oy;
   }

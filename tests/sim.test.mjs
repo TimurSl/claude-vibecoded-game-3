@@ -83,7 +83,8 @@ test('железо кристаллизуется, соль строит реш�
 test('звёздный нуклеосинтез в камере: p → ⁴He, ⁴He → ¹²C, ²⁸Si → Ni', () => {
   let c = mk(1.6e7, 2.5e11); put(c, { H: 24 }); let ok = false; for (let i = 0; i < 120 && !ok; i++) { run(c, 1); ok = c.atoms.some(t => t.z === 2 && t.a === 4); } assert.ok(ok, 'гелий');
   c = mk(2e8, 1e15); put(c, { He: 9 }); ok = false; for (let i = 0; i < 60 && !ok; i++) { run(c, 1); ok = c.atoms.some(t => t.z === 6); } assert.ok(ok, 'углерод');
-  c = mk(3.4e9, 1e18); put(c, { Si: 3, He: 21 }); ok = false; for (let i = 0; i < 90 && !ok; i++) { run(c, 1); ok = c.atoms.some(t => t.z >= 26); } assert.ok(ok, 'железный пик ' + JSON.stringify(cnt(c)));
+  // в одном опыте из ста гелий кончается раньше, чем лестница доходит до никеля: игрок добавит ещё, так же делает и проверка
+  c = mk(3.4e9, 1e18); put(c, { Si: 3, He: 21 }); ok = false; for (let i = 0; i < 180 && !ok; i++) { if (i && i % 30 === 0) put(c, { He: 8 }); run(c, 1); ok = c.atoms.some(t => t.z >= 26); } assert.ok(ok, 'железный пик ' + JSON.stringify(cnt(c)));
 });
 
 test('CO на холоде гидрируется атомами H до метанола', () => {

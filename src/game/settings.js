@@ -5,11 +5,11 @@ export const PRESETS = {
 };
 export const ACTIONS = [
   ['forward', 'Вперёд / нагреть', 'KeyW'], ['back', 'Назад / остудить', 'KeyS'], ['left', 'Влево / разжать', 'KeyA'], ['right', 'Вправо / сжать', 'KeyD'], ['up', 'Вверх', 'Space'], ['down', 'Вниз', 'KeyC'], ['boost', 'Ускорение, точная настройка', 'ShiftLeft'],
-  ['lab', 'Открыть камеру, вселиться в существо', 'KeyE'], ['map', 'Перелёт', 'KeyM'], ['table', 'Таблица Менделеева', 'KeyT'], ['atlas', 'Вещества и реакции', 'KeyR'], ['help', 'Справка', 'KeyH'], ['mode', 'Сборка или реактор', 'KeyB'], ['collect', 'Забрать всё', 'KeyG'], ['cut', 'Разорвать связь, разрез звезды', 'KeyX'], ['follow', 'Следить за телом (кузница)', 'KeyF'], ['freeze', 'Остановить время (кузница)', 'KeyP'], ['full', 'Полный экран', 'F11'],
+  ['lab', 'Открыть камеру', 'KeyE'], ['scan', 'Сканер', 'KeyQ'], ['auto', 'Автопилот', 'KeyZ'], ['map', 'Перелёт', 'KeyM'], ['table', 'Таблица Менделеева', 'KeyT'], ['atlas', 'Вещества и реакции', 'KeyR'], ['journal', 'Журнал: задания и заказы', 'KeyJ'], ['shop', 'Мастерская', 'KeyU'], ['find', 'Поиск', 'Slash'], ['help', 'Справка', 'KeyH'], ['mode', 'Сборка или реактор', 'KeyB'], ['collect', 'Забрать всё', 'KeyG'], ['cut', 'Разорвать связь, разрез звезды', 'KeyX'], ['follow', 'Вернуть вид, следить за звездой', 'KeyF'], ['freeze', 'Остановить время', 'KeyP'], ['slower', 'Время медленнее', 'BracketLeft'], ['faster', 'Время быстрее', 'BracketRight'], ['photo', 'Фоторежим', 'KeyO'], ['horn', 'Гудок', 'KeyN'], ['full', 'Полный экран', 'F11'],
 ];
 const ALT = { forward: 'ArrowUp', back: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', boost: 'ShiftRight' };
 export const defaults = () => ({
-  gfx: { preset: 'auto', scale: 1, bloom: 1, exposure: 1, fov: 60, gas: 2800, sky: 1024, labels: 1, fps: 0, cap: 0, calm: 0, ui: 1 }, snd: { master: .8, music: .55, sfx: .8 }, ctl: { sens: 1, invert: 0, keys: {} }, play: { blur: 1, hints: 1 }, ach: {}, forge: {}, bio: {}, bioMax: 0, slot: 1, time: 0,
+  gfx: { preset: 'auto', scale: 1, bloom: 1, exposure: 1, fov: 60, gas: 2800, sky: 1024, labels: 1, fps: 0, cap: 0, calm: 0, ui: 1 }, snd: { master: .8, music: .55, sfx: .8 }, ctl: { sens: 1, invert: 0, keys: {} }, play: { blur: 1, hints: 1, talk: 2, sticky: 0, mini: 0 }, ach: {}, forge: {}, sets: [], slot: 1, time: 0,
 });
 const merge = (a, b) => { for (const k in b || {}) if (a[k] && typeof a[k] === 'object' && typeof b[k] === 'object') merge(a[k], b[k]); else a[k] = b[k]; return a; };
 export class Profile {
