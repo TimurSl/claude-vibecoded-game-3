@@ -5,7 +5,7 @@ import { valences } from '../core/valence.js';
 const KEY = n => 'nucleosynthesis-save-' + n;
 export const SLOTS = [1, 2, 3];
 export const fresh = (sandbox = false) => ({
-  v: 4, sandbox, kv: 0, up: {}, own: {}, look: { eyes: 0, hats: 0, skin: '', cham: '', toys: [] }, ch: {}, ord: [], cnt: {}, pin: [], ducks: {}, saved: 0, time: 0, region: 'orion', atoms: {}, mols: {}, seenEl: {}, seenMol: {}, seenRx: {}, seenNuc: {}, phases: {}, flags: {}, mission: 0,
+  v: 4, sandbox, kv: 0, up: {}, own: {}, look: { eyes: 0, hats: 0, skin: '', cham: '', toys: [] }, ch: {}, ord: [], cnt: {}, pin: [], ducks: {}, finds: {}, ser: {}, poly: {}, shift: { best: 0, n: 0, win: 0 }, saved: 0, time: 0, region: 'orion', atoms: {}, mols: {}, seenEl: {}, seenMol: {}, seenRx: {}, seenNuc: {}, phases: {}, flags: {}, mission: 0,
   unlock: sandbox ? { lab: 1, cond: 3, spark: 1, laser: 1, neutron: 1, accel: 1, time: 1, regions: ['orion', 'cloud', 'disk', 'planetary', 'snr', 'kilonova'] } : { lab: 0, cond: 0, spark: 0, laser: 0, neutron: 0, accel: 0, time: 0, regions: ['orion'] },
   stats: { got: 0, bonds: 0, reactions: 0, fusions: 0, decays: 0, MeV: 0 },
 });
@@ -25,8 +25,8 @@ export class Store {
   save() { if (this.ghost) return; this.s.saved = Date.now(); try { localStorage.setItem(KEY(this.slot), JSON.stringify(this.s)); } catch { /* хранилище недоступно: играем без сохранения */ } this.dirty = false; }
   erase(slot) { try { localStorage.removeItem(KEY(slot)); } catch { /* пусто */ } }
   reset(sandbox) { this.s = fresh(sandbox); this.save(); }
-  addAtom(z, a = MAIN_A[z], n = 1) { const k = z + '-' + a; this.s.atoms[k] = (this.s.atoms[k] || 0) + n; this.dirty = true; }
-  addMol(id, n = 1) { this.s.mols[id] = (this.s.mols[id] || 0) + n; this.dirty = true; }
+  addAtom(z, a = MAIN_A[z], n = 1) { this.net?.add(z, a, n); const k = z + '-' + a; this.s.atoms[k] = (this.s.atoms[k] || 0) + n; this.dirty = true; }
+  addMol(id, n = 1) { this.net?.add(id, 0, n); this.s.mols[id] = (this.s.mols[id] || 0) + n; this.dirty = true; }
   takeAtom(z, a) {
     if (this.s.sandbox) return true;
     const k = z + '-' + a; if (!this.s.atoms[k]) return false; if (!--this.s.atoms[k]) delete this.s.atoms[k]; this.dirty = true; return true;

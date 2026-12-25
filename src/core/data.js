@@ -54,7 +54,7 @@ const FORMULA = {
   CaOH2: 'Ca(OH)₂', NaOH: 'NaOH', KOH: 'KOH', NaHCO3: 'NaHCO₃', Na2CO3: 'Na₂CO₃', CaCO3: 'CaCO₃', KNO3: 'KNO₃', CuSO4: 'CuSO₄',
   Gly: 'C₂H₅NO₂', Ala: 'C₃H₇NO₂', Adenine: 'C₅H₅N₅', Uracil: 'C₄H₄N₂O₂', Ribose: 'C₅H₁₀O₅', Glucose: 'C₆H₁₂O₆', Caffeine: 'C₈H₁₀N₄O₂', D2O: 'D₂O', D2: 'D₂',
 };
-export const formula = id => FORMULA[id] || (MOL[id] ? sub(id) : id);
+export const formula = id => FORMULA[id] || MOL[id]?.f || (MOL[id] ? sub(id) : id);
 // Название и формула любой «монеты» реакции: молекулы или простого вещества из атомов.
 export const speciesName = id => MOL[id] ? MOL[id].n : EL[Z_OF[id]].n;
 

@@ -20,6 +20,17 @@ for (const m of MOLECULES) {
   if (!INDEX.has(k)) INDEX.set(k, []);
   INDEX.get(k).push(m);
 }
+// Ключ вещества для справочника: метки Вейсфейлера — Лемана вместе с расстояниями по графу. Тот же расчёт в tools/build_known.py
+export function molKey(zs, adj) {
+  let lab = zs.map(String); const n = zs.length;
+  for (let r = 0; r < Math.min(n, 12); r++) lab = lab.map((l, i) => h(l + '|' + adj[i].map(j => lab[j]).sort().join(',')));
+  return h(lab.map((_, i) => { const d = new Map([[i, 0]]), q = [i]; for (const a of q) for (const b of adj[a]) if (!d.has(b)) { d.set(b, d.get(a) + 1); q.push(b); } return h(q.map(j => d.get(j) + ':' + lab[j]).sort().join(',')); }).sort().join(';'));
+}
+export const adjOf = m => { const a = m.a.map(() => []); for (const [i, j] of m.b) { a[i].push(j); a[j].push(i); } return a; };
+export const keyOf = m => molKey(m.a.map(x => x[0]), adjOf(m));
+// Собственные вещества игрока подключаются к распознаванию и отключаются при смене сохранения
+export function learn(m) { m._adj = adjOf(m); m._q = m.a.reduce((s, a) => s + a[1], 0); const k = skeletonHash(m.a.map(a => a[0]), m._adj); if (!INDEX.has(k)) INDEX.set(k, []); INDEX.get(k).push(m); MOL[m.id] = m; }
+export function forget(m) { const k = skeletonHash(m.a.map(a => a[0]), m._adj), l = INDEX.get(k); if (l) INDEX.set(k, l.filter(x => x !== m)); delete MOL[m.id]; }
 export const candidates = (zs, adj) => INDEX.get(skeletonHash(zs, adj)) || [];
 
 // Поиск изоморфизма с возвратом: map[i шаблона] = i атома

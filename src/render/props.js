@@ -31,12 +31,12 @@ export function part(R, list, o) {
 }
 export const sph = (r = 1, a = 28, b = 20) => new THREE.SphereGeometry(r, a, b), box = (x, y, z, r = .06, s = 3) => new RoundedBoxGeometry(x, y, z, s, r), cyl = (a, b, h, n = 20) => new THREE.CylinderGeometry(a, b, h, n), cone = (r, h, n = 18) => new THREE.ConeGeometry(r, h, n), tor = (R, r, a = 40, b = 10, arc = 6.2832) => new THREE.TorusGeometry(R, r, b, a, arc), cap = (r, h) => new THREE.CapsuleGeometry(r, h, 6, 14);
 
-export function robot(R) {               // БАК-7: игрушка на пружинке, он же бортовой разум
-  const g = new THREE.Group(), W = '#e9e4f2', D = '#231f38', A = '#ffc64b';
+export function robot(R, col) {          // БАК-7: игрушка на пружинке, он же бортовой разум. С цветом — робот напарника
+  const g = new THREE.Group(), W = '#e9e4f2', D = '#231f38', A = col || '#ffc64b';
   g.add(part(R, [[cyl(.34, .42, .08), D, { p: [0, .04, 0] }], [sph(.36), W, { p: [0, .34, 0], s: [1, .82, .9] }], [cyl(.12, .12, .03), A, { p: [0, .36, .32], r: [1.45, 0, 0], e: 1.5 }], [box(.34, .05, .03), '#ff6f7d', { p: [0, .22, .33], r: [-.3, 0, 0] }], ...[-1, 1].flatMap(s => [[cap(.065, .2), W, { p: [.40 * s, .33, .05], r: [0, 0, .5 * s] }], [sph(.09), D, { p: [.47 * s, .20, .08] }]]), ...[0, 1, 2, 3].map(i => [tor(.10, .022, 24, 8), '#b9bdd0', { p: [0, .62 + i * .045, 0], r: [1.5708, 0, 0], m: 1 }])]));
   const h = g.head = new THREE.Group(); h.position.y = .80; g.add(h);
-  h.add(part(R, [[box(.98, .74, .74, .24, 6), W, { p: [0, .36, 0] }], [box(.80, .50, .12, .10, 5), '#0d0b1c', { p: [0, .36, .335] }], ...[-1, 1].map(s => [cyl(.13, .13, .10), '#5ba8ff', { p: [.51 * s, .36, 0], r: [0, 0, 1.5708], m: 1 }]), [cyl(.015, .015, .26), '#b9bdd0', { p: [.18, .86, 0], m: 1 }]]));
-  h.add(h.ball = part(R, [[sph(.06), '#ff5d6e', { p: [.18, 1.01, 0], e: 1.8 }]]));
+  h.add(part(R, [[box(.98, .74, .74, .24, 6), W, { p: [0, .36, 0] }], [box(.80, .50, .12, .10, 5), '#0d0b1c', { p: [0, .36, .335] }], ...(col ? [[box(1.0, .10, .76, .05, 3), col, { p: [0, .66, 0] }], [tor(.365, .035, 30, 8), col, { p: [0, -.42, 0], r: [1.5708, 0, 0] }], [cyl(.10, .20, .16, 16), '#4b4866', { p: [0, -.84, 0], m: 1 }]] : []), ...[-1, 1].map(s => [cyl(.13, .13, .10), col || '#5ba8ff', { p: [.51 * s, .36, 0], r: [0, 0, 1.5708], m: 1 }]), [cyl(.015, .015, .26), '#b9bdd0', { p: [.18, .86, 0], m: 1 }]]));
+  h.add(h.ball = part(R, [[sph(.06), col || '#ff5d6e', { p: [.18, 1.01, 0], e: 1.8 }]]));
   g.eyes = [-1, 1].map(s => { const e = part(R, [[box(.13, .21, .04, .05), '#66ffd2', { e: 1.7 }]]); e.position.set(.19 * s, .38, .405); h.add(e); return e; });
   h.add(g.mouth = part(R, [[box(.17, .035, .03, .015), '#66ffd2', { e: 1.3, p: [0, .20, .405] }]]));
   g.mood = 'ok'; g.sw = [0, 0, 0, 0];

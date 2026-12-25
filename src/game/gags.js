@@ -8,9 +8,9 @@ export class Gags {
   constructor(g) { this.g = g; this.t = 40; this.k = 0; this.rain = []; this.flip = 0; this.hold = {}; }
   get S() { return this.g.store.s; }
   // ------------------------------------------------------------------ гости
-  region(id) { const g = this.g, D = g.decor, c = g.pos, f = g.dir.clone(); if (!this.S || g.mode === 'menu') return; this.S.ducks ||= {}; if (!this.S.ducks[id] && this.S.mission > 1) D.spawn('duck', c, f, { d: 58, ahead: -.2 }); if (id === 'disk' && !this.S.cnt.teapot) D.spawn('teapot', c, f, { d: 52, ahead: .1 }); for (let i = 0; i < 2; i++) D.spawn('ad', c, f, { d: 44 + i * 16, ahead: i ? -.2 : .9 }); }
+  region(id) { const g = this.g, D = g.decor, c = g.pos, f = g.dir.clone(); if (!this.S || g.mode === 'menu') return; if (g.reg.job) { D.spawn('ad', c, f, { d: 62, ahead: -.6 }); return; } this.S.ducks ||= {}; if (!this.S.ducks[id] && this.S.mission > 1) D.spawn('duck', c, f, { d: 58, ahead: -.2 }); if (id === 'disk' && !this.S.cnt.teapot) D.spawn('teapot', c, f, { d: 52, ahead: .1 }); for (let i = 0; i < 2; i++) D.spawn('ad', c, f, { d: 44 + i * 16, ahead: i ? -.2 : .9 }); }
   fly(dt) {                                // кто-нибудь заглядывает раз в пару минут
-    if ((this.t -= dt) > 0) return; const g = this.g, D = g.decor, S = this.S; this.t = 70 + Math.random() * 70; if (S.mission < 2) return; const r = Math.random();
+    if (this.g.reg.job || (this.t -= dt) > 0) return; const g = this.g, D = g.decor, S = this.S; this.t = 70 + Math.random() * 70; if (S.mission < 2) return; const r = Math.random();
     if (!D.has('cat') && (r < .45 || !S.cnt.cat)) { D.spawn('cat', g.pos, g.dir, { d: 38, ahead: .9, life: 150 }); g.ui.toast('Мимо проплывает картонная коробка. Кажется, она мурчит.'); } else if (!D.has('whale') && r < .75) this.whale(); else if (!D.has('ad')) D.spawn('ad', g.pos, g.dir, { d: 46, ahead: .8 });
   }
   whale() { const g = this.g; if (g.decor.has('whale')) return; g.decor.spawn('whale', g.pos, g.dir); g.sound.whale(); setTimeout(() => g.mode === 'fly' && g.sound.whale(), 9000); g.talk.say('whale', true); }

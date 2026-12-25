@@ -55,6 +55,12 @@ export function shape(id) {
   SHAPES.set(id, out); return out;
 }
 
+// Успокаивает молекулу по модели отталкивания пар и возвращает её форму с центром в нуле
+export function relax(d, xyz, steps = 220) {
+  const c = new Chamber(), A = d.a.map(([z, q], i) => { const t = c.add(z, 0, xyz[i * 3] + (random() - .5) * .02, xyz[i * 3 + 1] + (random() - .5) * .02, xyz[i * 3 + 2] + (random() - .5) * .02); t.q = q; return t; }); for (const [i, j, o, ar] of d.b) c.link(A[i], A[j], o, ar); for (const t of A) c.fitValence(t); c.rebuild(true);
+  for (let i = 0; i < steps; i++) c.step(1 / 40); const g = [0, 0, 0]; for (const t of A) { g[0] += t.x / A.length; g[1] += t.y / A.length; g[2] += t.w / A.length; } return A.flatMap(t => [t.x - g[0], t.y - g[1], t.w - g[2]]);
+}
+
 export class Chamber {
   constructor(emit = () => {}) {
     this.emit = emit; this.atoms = []; this.bonds = []; this.mols = []; this.queue = [];
@@ -121,7 +127,7 @@ export class Chamber {
     }
     const idx = new Map(at.map((t, i) => [t, i])), zs = at.map(t => t.z), adj = at.map(t => t.bonds.map(k => idx.get(other(k, t))));
     for (const d of candidates(zs, adj)) {
-      if (d._q !== m.q) continue;
+      if (d._q !== m.q || d.id === 'C2' && at[0].bonds[0].order < 3) continue;
       const rad = d.a.reduce((s, [z, q], i) => { const u = d.b.reduce((x, b) => x + (b[0] === i || b[1] === i ? b[2] : 0), 0); const v = valences(z, q); return s + (v.includes(u) ? 0 : max(0, v[0] - u)); }, 0);
       // металл с переменной валентностью и пара C=O (которая сама достраивается до C≡O) считаются насыщенными
       const open = ['CO', 'SiO', 'C2'].includes(d.id) ? 0 : at.reduce((s, t) => s + (isMetal(t.z) && valences(t.z, t.q).includes(usedValence(t)) ? 0 : t.free), 0);
@@ -144,7 +150,7 @@ export class Chamber {
     if (m.id === 'H2O' && at.every(t => t.z !== 1 || t.a === 2)) m.id = 'D2O';
     if (m.id) { const d = MOL[m.id]; m.name = d.n; m.f = formula(m.id); m.pr = m.q ? { tb: 0 } : d; } else {
       const hb = at.filter(t => t.z === 1 && t.bonds.length && [7, 8, 9].includes(other(t.bonds[0], t).z)).length;
-      m.name = m.free ? 'Радикал' : 'Соединение вне каталога'; m.f = hill(c, m.q); m.pr = m.q ? { tb: 0 } : TH.estimateProps(m.mass, hb);
+      m.name = m.free ? 'Радикал' : 'Новое вещество'; m.f = hill(c, m.q); m.pr = m.q ? { tb: 0 } : TH.estimateProps(m.mass, hb);
     }
     if (!silent && !m.free || m.id) this.emit('molecule', { mol: m, silent });
   }
@@ -217,7 +223,7 @@ export class Chamber {
     else if (info.kind === 'dative') { info.p.q = -1; info.d.q += 1; k = this.link(a, b, 1); }
     else if (info.kind === 'lewis') { info.p.q = -1; info.d.q += 1; k = this.link(a, b, 1); }
     else if (info.kind === 'add') {
-      const { pi, y, x } = info; this.weaken(pi); const o = min(x.free, y.free, 3); if (o < 1) return null;
+      const { pi, y, x } = info; this.weaken(pi); const o = min(x.free, y.free, info.max || 3); if (o < 1) return null;
       k = this.link(x, y, o); E = bondEnergy(x.z, y.z, o) - info.cost;
     }
     a.flash = b.flash = 1; a.hold = b.hold = this.t + 0.4;
@@ -569,7 +575,7 @@ export class Chamber {
     }
   }
   saturate() {                           // соседние радикалы внутри молекулы достраивают кратную связь
-    for (const k of this.bonds) if (k.age > 2 && k.order < 3 && !k.a.busy && k.a.free && k.b.free && !(isMetal(k.a.z) || isMetal(k.b.z)) && (this.reactor || k.age > 9)) { k.order++; k.age = 0; k.a.flash = k.b.flash = .6; this.dirty = true; return; }
+    for (const k of this.bonds) if (k.age > 2 && k.order < 3 && !(k.fix && !this.reactor) && !k.a.busy && k.a.free && k.b.free && !(isMetal(k.a.z) || isMetal(k.b.z)) && (this.reactor || k.age > 9)) { k.order++; k.age = 0; k.a.flash = k.b.flash = .6; this.dirty = true; return; }
   }
 
   // ------------------------------------------------------------------ реакции молекул

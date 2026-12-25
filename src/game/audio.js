@@ -40,6 +40,8 @@ export class Sound {
   nova(k = 1) { this.noise(3.2 * k, .75 * k, 130, .4); this.tone(70, 3 * k, .5 * k, 'sine', 22); this.noise(1.6 * k, .3 * k, 700, .3); }
   chirp() { this.tone(38, 1.7, .4, 'sine', 420); setTimeout(() => this.tone(300, .5, .12, 'sine', 60), 1700); }
   ignite() { this.tone(110, 2.2, .22, 'triangle', 220); this.tone(330, 1.8, .07, 'sine', 660); this.noise(1.6, .14, 360); }
+  // Взрыв снаружи: k — громкость, wait — задержка, будто звук летит. В вакууме его нет вовсе, его добавляет БАК
+  boom(k = 1, wait = 0) { if (k < .03) return; setTimeout(() => { const q = Math.min(1.6, k); this.noise(.5 + q * 1.1, Math.min(.8, .32 * q), 150 + 260 / (1 + q * 2), .4); this.tone(92, .5 + q * .7, Math.min(.55, .3 * q), 'sine', 26); if (q > .35) this.noise(.22, .2 * q, 1500, .3); }, Math.min(900, wait * 1000)); }
   decay() { this.noise(.05, .5, 3600, 2); }
   zap() { this.noise(.55, .5, 2600, .4); this.noise(.3, .3, 700); }
   // Голоса: всё из одного и того же осциллятора

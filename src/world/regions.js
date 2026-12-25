@@ -38,4 +38,9 @@ export const REGIONS = [
     sky: { type: 5, a: [.35, .48, 1.0], b: [.92, .20, .30], c: [.80, .45, .95], dust: [.015, .01, .025], dens: .3, seed: 68.2, star: [1.1, 1.05, 1.35] }, light: [.88, .86, 1.0],
   },
 ];
-export const REGION = Object.fromEntries(REGIONS.map(r => [r.id, r]));
+// Площадки с правилами: на карту космоса не попадают, местом игрока не запоминаются
+const JOBS = [
+  { id: 'poly', job: 1, temp: 1, n: 'Полигон «Бабах»', kind: 'испытательная площадка', T: 60, dens: 'дежурный: инспектор Искра', mix: {}, count: 0, sky: { type: 1, a: [.80, .36, .22], b: [.95, .72, .38], c: [.34, .14, .30], dust: [.02, .010, .014], dens: .55, seed: 91.3, star: [1.25, .95, .65] }, light: [1.0, .88, .76] },
+  { id: 'dock', job: 1, temp: 1, n: 'Сортировочная', kind: 'приёмное кольцо станции «Периодическая»', T: 90, dens: 'диспетчер: Семёныч', mix: {}, count: 0, sky: { type: 0, a: [.22, .42, .95], b: [.25, .85, .72], c: [.55, .30, .85], dust: [.02, .02, .04], dens: .6, seed: 104.9, star: [.9, 1.0, 1.25] }, light: [.94, .96, 1.0] },
+];
+export const REGION = Object.fromEntries([...REGIONS, ...JOBS].map(r => [r.id, r]));
