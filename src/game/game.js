@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { Sky } from '../render/sky.js';
 import { Renderer3D } from '../render/batch.js';
@@ -37,7 +38,9 @@ export class Game {
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.08; r.setClearColor(0x03040a);
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, .1, 1200);
     this.sky = new Sky(r, this.scene, low ? 256 : this.pf.p.gfx.sky); this.R = new Renderer3D(this.scene, this.sky.rt.texture);
-    this.composer = new EffectComposer(r); this.composer.addPass(new RenderPass(this.scene, this.cam)); this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .55, .82); this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass());
+    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: low ? 0 : 4 })); this.composer.addPass(new RenderPass(this.scene, this.cam)); this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .55, .55, .82); this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass());
+    // Цветокоррекция живого мира: контраст, насыщенность, виньетка и оттенок тени
+    this.grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uK: { value: new THREE.Vector4(1.1, 1.12, .3, 0) }, uTn: { value: new THREE.Color(0, 0, 0) }, uT: { value: 0 } }, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform sampler2D tDiffuse; uniform vec4 uK; uniform vec3 uTn; uniform float uT; varying vec2 vU; void main(){ vec3 c=texture2D(tDiffuse,vU).rgb; float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,uK.y); vec3 s=c*c*(3.-2.*c); c=mix(c,s,uK.x-1.+.18); c+=uTn*(1.-l)*(1.-l); vec2 q=vU-.5; c*=1.-uK.z*smoothstep(.12,.62,dot(q,q)*1.6); c+=(fract(sin(dot(vU*917.+uT,vec2(12.98,78.23)))*43758.5)-.5)*(.012+uK.w); gl_FragColor=vec4(max(c,0.),1.); }' }); this.grade.enabled = false; this.composer.addPass(this.grade);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.yaw = .25; this.pitch = .08; this.roll = 0; this.speed = 0;
     this.field = new Field(); this.motes = Array.from({ length: 260 }, () => [0, 0, 0].map(() => (Math.random() - .5) * 60));
     this.chamber = new Chamber((t, d) => this.event(t, d)); this.view = new ChamberView(this.scene, this.chamber, this.R);
@@ -69,7 +72,7 @@ export class Game {
   // Законченный уровень можно покинуть в любую область космоса.
   travel(id) { if (id === 'forge') { this.enterForge(); return; } if (id === 'bio') { this.enterBio(...(this.want || [])); return; } if (this.big) { this.leaveBig(); this.mode = 'fly'; this.from = null; this.sound.scene(id); } if (this.mode === 'lab') this.toggleLab(); this.region(id); this.ui.refresh(true); this.ui.dirty = true; }
   applyGfx() {
-    const q = this.pf.p.gfx; this.bloom.strength = .55 * q.bloom; this.bloom.enabled = q.bloom > .02; this.r.toneMappingExposure = 1.08 * q.exposure; document.documentElement.style.setProperty('--ui', q.ui); this.forge?.setCap(Math.round(q.gas)); this.bio?.setCap(); this.R.labels.mesh.material.visible = !!q.labels;
+    const q = this.pf.p.gfx; this.bloomK = q.bloom; this.bloom.strength = .55 * q.bloom; this.bloom.enabled = q.bloom > .02; this.r.toneMappingExposure = 1.08 * q.exposure; document.documentElement.style.setProperty('--ui', q.ui); this.forge?.setCap(Math.round(q.gas)); this.bio?.setCap(); this.R.labels.mesh.material.visible = !!q.labels;
     if (!this.low && this.sky.size !== q.sky) { this.sky.resize(q.sky); this.R.uni.uSky.value = this.sky.rt.texture; if (this.forge) { this.forge.V.sky = this.sky.rt.texture; for (const m of this.forge.V.holes) m.material.uniforms.uSky.value = this.sky.rt.texture; } if (this.reg) this.sky.bake(this.reg); } this.resize();
   }
   fullscreen() { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch(() => this.ui.toast('Браузер не разрешил полный экран.', 'bad')); }
@@ -301,7 +304,7 @@ export class Game {
     if (!forge) this.motesDraw(R); if (this.mode === 'fly' && this.ptr.down) this.tractor(R);
     this.view.draw(dt, cam.position, { hover: this.hover, sel: this.sel, hoverBond: this.hoverB, selBond: this.selBond, preview: this.preview, nuclear: lab && (this.tool === 'neutron' || this.tool === 'accel'), slots: !this.chamber.reactor });
     if (forge) forge.draw(frozen ? 0 : dt, cam); R.end(); this.sky.dome.material.uniforms.uGain.value = 1 + this.warp * 2.2 - this.view.vis * .55 + (forge ? forge.V.flash * 2.4 : 0);
-    this.composer.render(dt); this.adapt(dt); this.ui.tick(dt);
+    /* смена разрешения очищает холст, поэтому она идёт до кадра */ this.adapt(dt); const B = this.bio?.V.g.visible, L = B ? this.bio.V.mood() : null; this.bloom.strength = (L ? L.bloom : .55) * this.bloomK; this.bloom.threshold = L ? L.thr : .82; this.grade.enabled = !!L; if (L) { this.grade.uniforms.uK.value.set(L.con, L.sat, L.vig, L.grain || 0); this.grade.uniforms.uTn.value.setRGB(...(L.tint || [0, 0, 0])); this.grade.uniforms.uT.value = performance.now() / 1000 % 7; } if (B) { this.bio.V.vh = this.r.domElement.height; this.bio.V.lowQ = this.pf.p.gfx.scale < .8; this.bio.V.shadows(this.r, this.pf.p.gfx.scale > .7); } this.composer.render(dt); this.ui.tick(dt);
     if (S && this.mode !== 'menu') { this.saveT = (this.saveT || 0) + dt; if (this.saveT > 6 && this.store.dirty) { this.saveT = 0; this.store.save(); } this.checkMission(); this.checkAch(dt); }
   }
   simulate(dt) {

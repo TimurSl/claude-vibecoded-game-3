@@ -5,7 +5,10 @@ import { Cells } from '../src/bio/cells.js';
 import { Life, G, HOMO, FOUND, pheno, dist, legPairs } from '../src/bio/life.js';
 import { Civ, GRID, TECH } from '../src/bio/civ.js';
 import { body, trial, ENV, MODS, Trans } from '../src/bio/trans.js';
-import { build } from '../src/bio/body.js';
+import { shape } from '../src/bio/beast.js';
+import { sculpt } from '../src/bio/figure.js';
+import { human } from '../src/bio/bodies.js';
+import * as LOOK from '../src/camp/souls.js';
 const run = (u, s) => { for (let i = 0; i < s * 30; i++) u.step(1 / 30); }, near = (a, b, d, m) => assert.ok(Math.abs(a - b) <= d, `${m}: ${a}, ожидалось ${b} ± ${d}`), env = id => ENV.find(e => e[0] === id)[2];
 
 test('укладка РНК находит шпильку, генетический код стандартный', () => {
@@ -26,7 +29,9 @@ test('законы масштаба: Клайбер, скорость, мозг 
 });
 test('остров живёт, а удар астероида бьёт по крупным', () => { const s = new Life(110); run(s, 90); assert.ok(s.a.length > 20, 'звери не вымерли'); assert.ok(s.births > 40); const big = s.release(FOUND.giant, 20), small = s.release(FOUND.grazer, 20); s.asteroid(500, 500); assert.ok(big.n < small.n, `великанов ${big.n}, мелких ${small.n}`); });
 test('мозг предков растёт, культура копится', () => { let best = 0, tools = 0; for (let k = 0; k < 4 && !(best > 480 && tools); k++) { const s = new Life(120); s.reset(true); for (let i = 0; i < 500 * 30 && !(best > 480 && tools); i++) { s.step(1 / 30); if (s.homoN > 5) best = Math.max(best, s.brainAvg); tools ||= s.cul.tools; } } assert.ok(best > 480, 'мозг ' + best); assert.ok(tools, 'орудия открыты'); });
-test('сетки тел целы для случайных генов', () => { for (let k = 0; k < 40; k++) { const q = build(Array.from({ length: 28 }, Math.random)), p = q.attributes.position.array; assert.ok(p.every(Number.isFinite) && q.attributes.normal.array.every(Number.isFinite)); assert.ok(Math.max(...q.index.array) < p.length / 3); } });
+const whole = (q, n) => { const p = q.attributes.position.array; assert.ok(p.length > 900, n); for (const k of ['position', 'normal', 'skinWeight']) assert.ok(q.attributes[k].array.every(Number.isFinite), n + ': ' + k); assert.ok(q.index.array.reduce((a, b) => Math.max(a, b), 0) < p.length / 3, n); };
+test('сетки зверей целы для случайных генов', () => { for (let k = 0; k < 12; k++) { const g = Array.from({ length: 28 }, Math.random); whole(shape(g, { q: 2.4, si: k % 4 === 0 }), g.map(v => v.toFixed(2)).join()); } });
+test('люди всех эпох и все жители «Комедии» лепятся без дыр', () => { for (let k = 0; k < 6; k++) { const g = HOMO.austr.map((v, i) => v + (HOMO.sapiens[i] - v) * k / 5); whole(sculpt({ ...human(g, { wild: true, seed: k * 77 + 1, lv: 1 + k % 2 }), q: 2.6 }), 'человек ' + k); } for (const [n, s] of Object.entries(LOOK)) whole(sculpt({ ...(typeof s === 'function' ? s(3) : s), q: 2.6 }), n); });
 test('цивилизация: шар замкнут, земледелие приходит после ледника', () => {
   assert.equal(GRID.v.length, 2562); assert.ok(GRID.nb.every(n => n.length === 5 || n.length === 6)); for (const t of TECH) for (const q of t[4]) assert.ok(TECH.some(x => x[0] === q), q);
   const s = new Civ(); for (let i = 0; i < 160 * 30 && !s.known.farm; i++) s.step(1 / 30); assert.ok(s.known.farm > -11500 && s.known.farm < -4000, 'земледелие ' + s.known.farm); assert.ok(s.pop > 2e5 && s.pop < 6e7, 'людей ' + s.pop);

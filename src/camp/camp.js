@@ -6,9 +6,10 @@ import { Act3 } from './act3.js';
 import { Act4 } from './act4.js';
 import { Act5 } from './act5.js';
 import { Act6 } from './act6.js';
+import { Act7 } from './act7.js';
 import { Z_OF } from '../core/data.js';
 import { ACT_INFO, LEGACY } from './base.js';
-export const ACTS = [Act1, Act2, Act3, Act4, Act5, Act6];
+export const ACTS = [Act1, Act2, Act3, Act4, Act5, Act6, Act7];
 const fresh = () => ({ act: 0, q: 0, dna: 0, up: {}, leg: [], side: {}, n: {}, flags: {}, data: null, top: 0, deaths: 0, time: 0, ng: 0, ends: {}, seen: {} });
 
 export class Camp {
@@ -53,16 +54,16 @@ export class Camp {
   complete(q) {
     const s = this.s; this.si = -1; s.dq = 0; q.end?.(); const w = q.dna ?? 20; this.dna(w); const at = Object.entries(q.atoms || {}); for (const [e, n] of at) { this.g.store.addAtom(Z_OF[e], undefined, n); this.g.seeElement(Z_OF[e], true); } s.q++; this.timer = null; this.heal(30); this.g.sound.win(); this.ui.done(q, w, at); this.save(); this.hold = 1.6;
   }
-  finale() { const s = this.s, a = this.act; if (this.quit) return; this.quit = true; for (const g of a.goals || []) this.b.goal(g); this.b.unlock(Math.min(5, s.act + 1)); s.top = Math.max(s.top, Math.min(5, s.act + 1)); this.g.pf.save(); if (a.outro) a.outro(() => this.heir()); else this.heir(); }
+  finale() { const s = this.s, a = this.act; if (this.quit) return; this.quit = true; for (const g of a.goals || []) this.b.goal(g); this.b.unlock(Math.min(5, s.act + 1)); s.top = Math.max(s.top, Math.min(ACTS.length - 1, s.act + 1)); this.g.pf.save(); if (a.outro) a.outro(() => this.heir()); else this.heir(); }
   // Конец акта: выбор наследия и переход
   heir() {
-    const s = this.s, pool = Object.keys(LEGACY).filter(k => !s.leg.includes(k)).sort(() => Math.random() - .5).slice(0, 3); this.ui.summary(pool, k => { if (k) s.leg.push(k); const n = s.act + 1; if (n < ACTS.length) this.start(n, true); else this.ui.ending(); });
+    const s = this.s, pool = Object.keys(LEGACY).filter(k => !s.leg.includes(k)).sort(() => Math.random() - .5).slice(0, 3); this.ui.summary(pool, k => { if (k) s.leg.push(k); const n = s.act + 1; if (n < ACTS.length && !this.act.ENDS) this.start(n, true); else this.ui.ending(); });
   }
   sideCheck() { const s = this.s, a = this.act; for (const q of a.S || []) { const k = s.act + q.id; if (s.side[k]) continue; const [x, y] = q.f(); if (x >= y) { s.side[k] = 1; this.dna(q.dna || 25); this.ui.side(q); this.sfx('up'); this.g.pf.save(); } } }
 
   // ---- кадр
   frame(dt) {
-    const a = this.act; if (!a) return; this.ui.frame(dt); if (this.ui.modal || a.dead) { a.idle?.(dt); return; } const s = this.s; s.time += dt; if (this.hold > 0) { this.hold -= dt; if (this.hold <= 0) this.quest(s.q); }
+    const a = this.act; if (!a) return; this.ui.frame(dt); a.shotStep?.(dt); if (this.ui.modal || a.dead) { a.idle?.(dt); return; } const s = this.s; s.time += dt; if (this.hold > 0) { this.hold -= dt; if (this.hold <= 0) this.quest(s.q); }
     a.t += dt; a.hit = Math.max(0, (a.hit || 0) - dt); a.shield = Math.max(0, (a.shield || 0) - dt); for (const k in a.cd) a.cd[k] = Math.max(0, a.cd[k] - dt); if (this.leg('repair')) a.hp = Math.min(a.maxHp, a.hp + dt * .8); a.step(dt);
     const q = this.q, st = q?.steps[this.si]; if (st) { st.run?.(dt); if (this.act !== a || a.dead) return; const [x, y] = st.f(); if (x >= y) this.next(); }
     if (this.timer) { this.timer.t -= dt; if (this.timer.t <= 0) { const t = this.timer; this.timer = null; t.f(); } } if ((this.st = (this.st || 0) - dt) < 0) { this.st = .8; this.sideCheck(); }
